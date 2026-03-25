@@ -1,0 +1,85 @@
+# New Face (책임분리 재구현)
+
+`face` 프로젝트를 기능은 유지하면서 책임 분리를 강화한 구조로 `new_face`에 재구현했습니다.
+
+## 디렉토리
+
+- `backend`: API 서버 (모듈/계층 분리)
+- `mobile`: Flutter 앱 (기능 코디네이터 + 비전 모델 포트 분리)
+
+## 핵심 목표
+
+- 얼굴 인식/분류 모델은 **포트 인터페이스 교체만으로 연결 가능**
+- 백엔드는 도메인 서비스와 인프라(DB/SMTP/JWT) 분리
+- UI 팀, 비전 모델 팀, API 팀이 서로의 내부 구현을 몰라도 병렬 작업 가능
+
+## 실행
+
+### Backend
+
+```bash
+cd /root/2026/new_face/backend
+cp .env.example .env
+npm install
+npm run db:setup:local
+npm run migrate
+npm start
+```
+
+### Mobile
+
+```bash
+cd /root/2026/new_face/mobile
+flutter pub get
+flutter run -d android
+```
+
+## 서버 배포
+
+배포 서버 IP는 `103.125.219.36` 기준으로 맞춰 두었습니다.
+
+백엔드는 `new_face/backend` 디렉터리만 서버로 복사해도 소스는 충분합니다. 다만 그대로 "복사만" 해서 바로 실행되는 것은 아니고, 서버에서 아래 작업은 반드시 한 번 해야 합니다.
+
+```bash
+cd ~/new_face/backend
+cp .env.example .env
+npm install
+npm run db:setup:local
+npm run migrate
+npm start
+```
+
+`.env`에서 최소한 아래 값은 운영값으로 바꿔야 합니다.
+
+- `HOST=0.0.0.0`
+- `PORT=3000`
+- `JWT_SECRET=<긴 랜덤 문자열>`
+- `SMTP_*` 실제 메일 발송 계정 정보
+
+서버 실행 뒤 확인:
+
+```bash
+curl http://103.125.219.36:3000/health
+```
+
+앱은 안드로이드에서 기본적으로 `http://103.125.219.36:3000`를 보도록 변경했습니다. 다른 서버로 붙여야 하면 빌드 시 `--dart-define=API_BASE_URL=http://<server-ip>:3000`로 덮어쓸 수 있습니다.
+
+## 분업 가이드
+
+- 모델/비전팀: `mobile/lib/vision/contracts`, `mobile/lib/vision/*`
+- 앱플로우/UI팀: `mobile/lib/features/*`, `mobile/lib/state/app_controller.dart`, `mobile/lib/ui/*`
+- 백엔드 도메인팀: `backend/src/modules/*`
+- 백엔드 인프라팀: `backend/src/infrastructure/*`
+- API 인터페이스팀: `backend/src/interfaces/http/*`
+
+
+실행 검증
+  1. 백엔드 npm run migrate && npm run dev
+  2. 모바일 flutter pub get && flutter run
+
+
+# apk build
+  cd /root/2026/new_face/mobile
+  flutter clean
+  flutter pub get
+  flutter build apk --release

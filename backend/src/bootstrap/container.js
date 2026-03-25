@@ -1,0 +1,89 @@
+const { env } = require('../config/env');
+
+const { SqliteClient } = require('../infrastructure/db/sqliteClient');
+const { createUserRepository } = require('../infrastructure/repositories/userRepository');
+const { createVerificationCodeRepository } = require('../infrastructure/repositories/verificationCodeRepository');
+const { createSessionRepository } = require('../infrastructure/repositories/sessionRepository');
+const { createSelfRecordRepository } = require('../infrastructure/repositories/selfRecordRepository');
+const { createRecordsRepository } = require('../infrastructure/repositories/recordsRepository');
+const { createProgressRepository } = require('../infrastructure/repositories/progressRepository');
+const { createPasswordHasher } = require('../infrastructure/security/passwordHasher');
+const { createTokenProvider } = require('../infrastructure/security/tokenProvider');
+const { createVerificationCodeFactory } = require('../infrastructure/security/verificationCodeFactory');
+const { createVerificationNotifier } = require('../infrastructure/notification/verificationNotifier');
+const { createExerciseCatalog } = require('../infrastructure/catalog/exerciseCatalog');
+const { createChecklistCatalog } = require('../infrastructure/catalog/checklistCatalog');
+
+const { createAuthService } = require('../modules/auth/authService');
+const { createSessionService } = require('../modules/session/sessionService');
+const { createExerciseService } = require('../modules/exercise/exerciseService');
+const { createProgressService } = require('../modules/progress/progressService');
+const { createSelfRecordService } = require('../modules/selfRecord/selfRecordService');
+const { createRecordsService } = require('../modules/records/recordsService');
+
+const { createAuthController } = require('../interfaces/http/controllers/authController');
+const { createSessionController } = require('../interfaces/http/controllers/sessionController');
+const { createExerciseController } = require('../interfaces/http/controllers/exerciseController');
+const { createProgressController } = require('../interfaces/http/controllers/progressController');
+const { createSelfRecordController } = require('../interfaces/http/controllers/selfRecordController');
+const { createRecordsController } = require('../interfaces/http/controllers/recordsController');
+
+const { createAuthMiddleware } = require('../interfaces/http/middleware/authMiddleware');
+
+function createContainer() {
+  const db = new SqliteClient({ databasePath: env.databasePath });
+
+  const userRepository = createUserRepository({ db });
+  const verificationCodeRepository = createVerificationCodeRepository({ db });
+  const sessionRepository = createSessionRepository({ db });
+  const selfRecordRepository = createSelfRecordRepository({ db });
+  const recordsRepository = createRecordsRepository({ db });
+  const progressRepository = createProgressRepository({ db });
+
+  const passwordHasher = createPasswordHasher();
+  const tokenProvider = createTokenProvider({ secret: env.jwtSecret, expiresIn: env.jwtExpiresIn });
+  const verificationCodeFactory = createVerificationCodeFactory();
+  const verificationNotifier = createVerificationNotifier({ env });
+  const exerciseCatalog = createExerciseCatalog();
+  const checklistCatalog = createChecklistCatalog();
+
+  const authService = createAuthService({
+    env,
+    userRepository,
+    verificationCodeRepository,
+    passwordHasher,
+    tokenProvider,
+    verificationCodeFactory,
+    verificationNotifier,
+  });
+  const sessionService = createSessionService({ sessionRepository });
+  const exerciseService = createExerciseService({ exerciseCatalog });
+  const progressService = createProgressService({ progressRepository });
+  const selfRecordService = createSelfRecordService({ checklistCatalog, selfRecordRepository });
+  const recordsService = createRecordsService({ recordsRepository });
+
+  const authController = createAuthController({ authService });
+  const sessionController = createSessionController({ sessionService });
+  const exerciseController = createExerciseController({ exerciseService });
+  const progressController = createProgressController({ progressService });
+  const selfRecordController = createSelfRecordController({ selfRecordService });
+  const recordsController = createRecordsController({ recordsService });
+
+  const authMiddleware = createAuthMiddleware({ tokenProvider });
+
+  return {
+    env,
+    db,
+    authMiddleware,
+    controllers: {
+      authController,
+      sessionController,
+      exerciseController,
+      progressController,
+      selfRecordController,
+      recordsController,
+    },
+  };
+}
+
+module.exports = { createContainer };

@@ -1,0 +1,71 @@
+const { listDiagnosisRecordsByUser, listSelfRecordsByUser } = require('../models/recordsModel');
+
+async function getRecordsOverview(req, res) {
+  const days = Number(req.query.days || 30);
+  const safeDays = Number.isFinite(days) ? Math.min(Math.max(days, 1), 365) : 30;
+
+  const diagnosisRecords = await listDiagnosisRecordsByUser(req.user.id, {
+    days: safeDays,
+    limit: 300,
+  });
+  const selfRecords = await listSelfRecordsByUser(req.user.id, {
+    days: safeDays,
+    limit: 300,
+  });
+
+  const trendMap = new Map();
+
+  for (const record of diagnosisRecords) {
+    const key = toDayKey(record.created_at_ms);
+    if (!trendMap.has(key)) {
+      trendMap.set(key, {
+        diagnosis: [],
+        self: [],
+      });
+    }
+    trendMap.get(key).diagnosis.push(Number(record.avg_score));
+  }
+
+  for (const record of selfRecords) {
+    const key = toDayKey(record.created_at_ms);
+    if (!trendMap.has(key)) {
+      trendMap.set(key, {
+        diagnosis: [],
+        self: [],
+      });
+    }
+    const normalized = Math.max(0, Math.min(1, 1 - Number(record.total_score) / 18));
+    trendMap.get(key).self.push(normalized);
+  }
+
+  const trends = [...trendMap.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, value]) => ({
+      date,
+      diagnosis_score: average(value.diagnosis),
+      self_care_score: average(value.self),
+    }));
+
+  return res.json({
+    days: safeDays,
+    diagnosis_records: diagnosisRecords,
+    self_records: selfRecords,
+    trends,
+  });
+}
+
+function toDayKey(timestampMs) {
+  const date = new Date(Number(timestampMs));
+  return date.toISOString().slice(0, 10);
+}
+
+function average(values) {
+  if (!values || values.length === 0) {
+    return 0;
+  }
+  return values.reduce((a, b) => a + b, 0) / values.length;
+}
+
+module.exports = {
+  getRecordsOverview,
+};
