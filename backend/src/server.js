@@ -1,19 +1,32 @@
-const { createContainer } = require('./bootstrap/container');
-const { createApp } = require('./bootstrap/createApp');
+const { createRuntime } = require('./runtime');
 
-const container = createContainer();
-const app = createApp(container);
+function startServer() {
+  const runtime = createRuntime();
+  const { app, container } = runtime;
 
-const server = app.listen(container.env.port, container.env.host, () => {
-  console.log(`Server listening on ${container.env.host}:${container.env.port}`);
-});
-
-async function shutdown() {
-  server.close(async () => {
-    await container.db.close();
-    process.exit(0);
+  const server = app.listen(container.env.port, container.env.host, () => {
+    console.log(`Server listening on ${container.env.host}:${container.env.port}`);
   });
+
+  async function shutdown() {
+    server.close(async () => {
+      await runtime.close();
+      process.exit(0);
+    });
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  return {
+    ...runtime,
+    server,
+    shutdown,
+  };
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { startServer };

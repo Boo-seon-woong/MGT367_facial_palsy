@@ -14,11 +14,12 @@ class MainMenuPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Facial Palsy Recovery Studio'),
         actions: <Widget>[
-          IconButton(
-            tooltip: '로그아웃',
-            onPressed: () => state.signOut(),
-            icon: const Icon(Icons.logout_rounded),
-          ),
+          if (state.authEnabled)
+            IconButton(
+              tooltip: '로그아웃',
+              onPressed: () => state.signOut(),
+              icon: const Icon(Icons.logout_rounded),
+            ),
         ],
       ),
       body: Container(

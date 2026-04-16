@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../api/backend_client.dart';
-import '../camera/camera_stream_service.dart';
-import '../core/config/app_config.dart';
-import '../core/models/vision_models.dart';
+import '../../api/backend_client.dart';
+import '../../camera/camera_stream_service.dart';
+import '../../core/config/app_config.dart';
+import '../../core/models/vision_models.dart';
 import '../session/session_tracker.dart';
-import '../vision/inference/vision_pipeline.dart';
+import '../../vision/inference/vision_pipeline.dart';
 
 class RehabState extends ChangeNotifier {
   RehabState({

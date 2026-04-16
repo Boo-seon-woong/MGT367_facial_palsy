@@ -32,6 +32,7 @@ class AppController extends ChangeNotifier {
     _authCoordinator = AuthCoordinator(
       backendClient: _backendClient,
       localStore: _localStore,
+      authEnabled: AppConfig.authEnabled,
       onChanged: notifyListeners,
     );
 
@@ -47,7 +48,7 @@ class AppController extends ChangeNotifier {
       cameraStreamService: _cameraStreamService,
       cameraProbeService: _cameraProbeService,
       backendClient: _backendClient,
-      tokenProvider: () => _authCoordinator.token,
+      tokenProvider: () => AppConfig.authEnabled ? _authCoordinator.token : null,
       onSessionClosed: (outputs, stages) => _recordsCoordinator.saveDiagnosisSummary(outputs, stages),
       onChanged: notifyListeners,
     );
@@ -68,6 +69,7 @@ class AppController extends ChangeNotifier {
   String? get pendingEmail => _authCoordinator.pendingEmail;
   String get authMessage => _authCoordinator.authMessage;
   bool get authBusy => _authCoordinator.authBusy;
+  bool get authEnabled => AppConfig.authEnabled;
 
   bool get diagnosisPrepared => _diagnosisCoordinator.diagnosisPrepared;
   bool get diagnosisRunning => _diagnosisCoordinator.diagnosisRunning;
@@ -163,13 +165,15 @@ class AppController extends ChangeNotifier {
 
   Future<void> submitSelfRecord({String? notes}) {
     return _recordsCoordinator.submitSelfRecord(
-      canSyncRemote: _authCoordinator.token != null,
+      canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
       notes: notes,
     );
   }
 
   Future<void> syncOverview() {
-    return _recordsCoordinator.syncOverview(canSyncRemote: _authCoordinator.token != null);
+    return _recordsCoordinator.syncOverview(
+      canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
+    );
   }
 
   @override

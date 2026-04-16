@@ -6,9 +6,13 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "build": "node scripts/build.js",
+    "build:server": "node scripts/build.js --server-mode=on",
+    "build:serverless": "node scripts/build.js --server-mode=off",
+    "start:dist": "node dist/index.js",
     "db:setup:local": "bash scripts/setup-local-db.sh",
     "migrate": "node src/infrastructure/db/migrate.js",
-    "check": "node --check src/server.js"
+    "check": "node --check src/server.js && node --check src/serverless.js && node --check scripts/build.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -17,6 +21,7 @@
     "dotenv": "^16.5.0",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^6.10.1"
+    "nodemailer": "^6.10.1",
+    "serverless-http": "^4.0.0"
   }
 }

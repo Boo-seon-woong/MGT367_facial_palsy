@@ -7,13 +7,16 @@ class AuthCoordinator {
   AuthCoordinator({
     required BackendClient backendClient,
     required LocalStore localStore,
+    required bool authEnabled,
     required void Function() onChanged,
   })  : _backendClient = backendClient,
         _localStore = localStore,
+        _authEnabled = authEnabled,
         _onChanged = onChanged;
 
   final BackendClient _backendClient;
   final LocalStore _localStore;
+  final bool _authEnabled;
   final void Function() _onChanged;
 
   AuthStage authStage = AuthStage.loading;
@@ -27,6 +30,24 @@ class AuthCoordinator {
   String? get token => _token;
 
   Future<void> initialize() async {
+    if (!_authEnabled) {
+      await _localStore.clearAuth();
+      _token = null;
+      pendingEmail = null;
+      user = const UserProfile(
+        id: 'local-user',
+        email: '',
+        displayName: '사용자',
+        emailVerified: true,
+      );
+      _backendClient.setToken(null);
+      authStage = AuthStage.authenticated;
+      authMessage = '';
+      authBusy = false;
+      _onChanged();
+      return;
+    }
+
     final (storedToken, storedUser) = await _localStore.loadAuth();
     _token = storedToken;
     user = storedUser;
@@ -54,6 +75,13 @@ class AuthCoordinator {
   }
 
   Future<void> signIn({required String email, required String password}) async {
+    if (!_authEnabled) {
+      authMessage = '';
+      authStage = AuthStage.authenticated;
+      _onChanged();
+      return;
+    }
+
     authBusy = true;
     authMessage = '';
     _onChanged();
@@ -98,6 +126,13 @@ class AuthCoordinator {
     required String password,
     required String displayName,
   }) async {
+    if (!_authEnabled) {
+      authMessage = '';
+      authStage = AuthStage.authenticated;
+      _onChanged();
+      return;
+    }
+
     authBusy = true;
     authMessage = '';
     _onChanged();
@@ -123,6 +158,13 @@ class AuthCoordinator {
   }
 
   Future<void> verifyEmail(String code) async {
+    if (!_authEnabled) {
+      authMessage = '';
+      authStage = AuthStage.authenticated;
+      _onChanged();
+      return;
+    }
+
     final email = pendingEmail;
     if (email == null) {
       authMessage = '인증 대상 이메일이 없습니다. 다시 회원가입해주세요.';
@@ -161,6 +203,10 @@ class AuthCoordinator {
   }
 
   Future<void> resendVerification() async {
+    if (!_authEnabled) {
+      return;
+    }
+
     final email = pendingEmail;
     if (email == null) {
       return;
@@ -181,10 +227,24 @@ class AuthCoordinator {
   Future<void> signOut() async {
     await _localStore.clearAuth();
     _token = null;
-    user = null;
     pendingEmail = null;
-    authStage = AuthStage.unauthenticated;
     _backendClient.setToken(null);
+
+    if (!_authEnabled) {
+      user = const UserProfile(
+        id: 'local-user',
+        email: '',
+        displayName: '사용자',
+        emailVerified: true,
+      );
+      authStage = AuthStage.authenticated;
+      authMessage = '';
+      _onChanged();
+      return;
+    }
+
+    user = null;
+    authStage = AuthStage.unauthenticated;
     _onChanged();
   }
 }

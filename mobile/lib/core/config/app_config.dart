@@ -2,6 +2,20 @@ import 'package:flutter/foundation.dart';
 
 class AppConfig {
   static const String _serverBaseUrl = 'http://103.125.219.36:3000';
+  static const String _serverMode = String.fromEnvironment('SERVER_MODE', defaultValue: 'off');
+
+  static bool get serverModeEnabled {
+    switch (_serverMode.toLowerCase()) {
+      case 'on':
+      case 'true':
+      case '1':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  static bool get authEnabled => serverModeEnabled;
 
   static String get baseUrl {
     const override = String.fromEnvironment('API_BASE_URL', defaultValue: '');

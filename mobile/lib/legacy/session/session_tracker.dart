@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import '../core/models/vision_models.dart';
+import '../../core/models/vision_models.dart';
 
 class SessionTracker {
   final List<SessionResult> _results = <SessionResult>[];

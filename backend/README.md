@@ -27,6 +27,36 @@ npm run migrate
 npm start
 ```
 
+## 빌드 모드
+
+서버리스 전환을 위해 빌드 산출물의 서버 실행 여부를 옵션으로 제어합니다. 기본값은 `server mode off`입니다.
+
+```bash
+npm run build
+```
+
+기본 빌드는 `dist/index.js`에서 서버리스 `handler`를 export하며 포트를 열지 않습니다.
+
+```js
+const { handler } = require('./dist');
+```
+
+기존 서버처럼 실행해야 하는 산출물은 빌드 시 서버 모드를 켭니다.
+
+```bash
+npm run build -- --server-mode=on
+# 또는
+SERVER_MODE=on npm run build
+```
+
+서버 모드 빌드는 아래처럼 실행합니다.
+
+```bash
+node dist/index.js
+```
+
+현재 저장소는 SQLite 파일 DB를 사용합니다. 서버리스 운영 배포에서는 영속 파일 시스템을 보장하지 않는 플랫폼이 많으므로 DB 계층을 외부 DB로 교체하는 것이 필요합니다.
+
 ## 주의
 
 - 컨트롤러에서는 비즈니스 로직을 작성하지 않고 모듈 서비스만 호출합니다.
