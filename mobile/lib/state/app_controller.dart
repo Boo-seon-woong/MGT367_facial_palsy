@@ -6,10 +6,13 @@ import '../camera/camera_probe_service.dart';
 import '../camera/camera_stream_service.dart';
 import '../core/config/app_config.dart';
 import '../core/models/app_models.dart';
+import '../core/models/clinical_models.dart';
 import '../core/models/vision_models.dart';
 import '../data/checklist/checklist_questions.dart';
 import '../data/local/local_store.dart';
 import '../features/auth/auth_coordinator.dart';
+import '../features/clinical/clinical_aggregator.dart';
+import '../features/clinical/clinical_coordinator.dart';
 import '../features/diagnosis/diagnosis_coordinator.dart';
 import '../features/records/records_coordinator.dart';
 import '../vision/inference/vision_pipeline.dart';
@@ -43,13 +46,18 @@ class AppController extends ChangeNotifier {
       onChanged: notifyListeners,
     );
 
+    _clinicalCoordinator = ClinicalCoordinator(
+      backendClient: _backendClient,
+      onChanged: notifyListeners,
+    );
+
     _diagnosisCoordinator = DiagnosisCoordinator(
       visionPipeline: _visionPipeline,
       cameraStreamService: _cameraStreamService,
       cameraProbeService: _cameraProbeService,
       backendClient: _backendClient,
       tokenProvider: () => AppConfig.authEnabled ? _authCoordinator.token : null,
-      onSessionClosed: (outputs, stages) => _recordsCoordinator.saveDiagnosisSummary(outputs, stages),
+      onSessionClosed: _handleDiagnosisCompleted,
       onChanged: notifyListeners,
     );
   }
@@ -62,6 +70,7 @@ class AppController extends ChangeNotifier {
 
   late final AuthCoordinator _authCoordinator;
   late final RecordsCoordinator _recordsCoordinator;
+  late final ClinicalCoordinator _clinicalCoordinator;
   late final DiagnosisCoordinator _diagnosisCoordinator;
 
   AuthStage get authStage => _authCoordinator.authStage;
@@ -93,6 +102,9 @@ class AppController extends ChangeNotifier {
   String get selfRecordMessage => _recordsCoordinator.selfRecordMessage;
   List<ChecklistQuestion> get checklist => _recordsCoordinator.checklist;
   List<TrendPoint> get trendPoints => _recordsCoordinator.trendPoints;
+
+  ClinicalSummary? get latestClinicalSummary => _clinicalCoordinator.latestSummary;
+  ClinicalAssessment? get remoteClinicalAssessment => _clinicalCoordinator.remoteAssessment;
 
   Future<void> initialize() async {
     await _authCoordinator.initialize();
@@ -148,6 +160,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> startDiagnosis() {
+    _clinicalCoordinator.clear();
     return _diagnosisCoordinator.startDiagnosis();
   }
 
@@ -172,6 +185,28 @@ class AppController extends ChangeNotifier {
 
   Future<void> syncOverview() {
     return _recordsCoordinator.syncOverview(
+      canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
+    );
+  }
+
+  Future<TriageEvaluation?> previewTriage(Map<String, dynamic> payload) {
+    return _clinicalCoordinator.previewTriage(payload);
+  }
+
+  Future<TriageEvaluation?> submitTriage(Map<String, dynamic> payload) {
+    return _clinicalCoordinator.submitTriage(
+      payload,
+      canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
+    );
+  }
+
+  Future<void> _handleDiagnosisCompleted(
+    List<PipelineOutput> outputs,
+    List<DiagnosisStageCapture> stages,
+  ) async {
+    await _recordsCoordinator.saveDiagnosisSummary(outputs, stages);
+    await _clinicalCoordinator.processDiagnosis(
+      stages,
       canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
     );
   }

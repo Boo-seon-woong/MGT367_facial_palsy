@@ -86,6 +86,34 @@ class BackendClient {
     return _get('/progress?days=$days');
   }
 
+  Future<Map<String, dynamic>?> fetchClinicalProtocol() async {
+    return _get('/clinical/protocol');
+  }
+
+  Future<Map<String, dynamic>?> submitClinicalAssessment(
+    Map<String, dynamic> payload,
+  ) async {
+    return _post('/clinical/assessment', payload);
+  }
+
+  Future<Map<String, dynamic>?> fetchClinicalLatest() async {
+    return _get('/clinical/assessment/latest');
+  }
+
+  Future<Map<String, dynamic>?> fetchClinicalHistory({int limit = 30}) async {
+    return _get('/clinical/assessment?limit=$limit');
+  }
+
+  Future<Map<String, dynamic>?> previewTriage(Map<String, dynamic> payload) async {
+    return _post('/triage/preview', payload);
+  }
+
+  Future<Map<String, dynamic>?> submitTriageIntake(
+    Map<String, dynamic> payload,
+  ) async {
+    return _post('/triage/intake', payload);
+  }
+
   Future<Map<String, dynamic>?> _get(String path) async {
     try {
       final response = await http.get(

@@ -39,7 +39,7 @@ class MainMenuPage extends StatelessWidget {
                 style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
-              const Text('오늘의 안면 재활 루틴을 선택하세요.'),
+              const Text('Sunnybrook 표준 표정 6단계로 안면 기능을 평가하고 응급 트리아지를 제공합니다.'),
               const SizedBox(height: 14),
               _SummaryPanel(
                 diagnosisCount: state.diagnosisRecords.length,
@@ -47,17 +47,37 @@ class MainMenuPage extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               _MenuCard(
-                title: '얼굴 진단',
-                subtitle: '카메라 자동 인식 후 실시간 운동 분석',
+                title: '초기 트리아지',
+                subtitle: '발병 시점 + 응급 레드플래그 자가 평가 (FAST/72시간 골든타임)',
+                icon: Icons.medical_information_outlined,
+                accent: const Color(0xFFB54708),
+                onTap: () {
+                  Navigator.pushNamed(context, '/triage');
+                },
+              ),
+              _MenuCard(
+                title: 'SFGS 얼굴 진단',
+                subtitle: '휴지기 + 5표정(이마/눈감기/미소/코주름/입술오므림) 자동 측정',
                 icon: Icons.face_retouching_natural,
                 accent: const Color(0xFF008A73),
                 onTap: () {
                   Navigator.pushNamed(context, '/diagnosis');
                 },
               ),
+              if (state.latestClinicalSummary != null)
+                _MenuCard(
+                  title: '최근 임상 결과',
+                  subtitle:
+                      'Sunnybrook ${state.latestClinicalSummary!.compositeScore.toStringAsFixed(1)} / HB ${state.latestClinicalSummary!.hbGrade}',
+                  icon: Icons.assignment_outlined,
+                  accent: const Color(0xFF7A5AF8),
+                  onTap: () {
+                    Navigator.pushNamed(context, '/clinical-result');
+                  },
+                ),
               _MenuCard(
-                title: '자가기록',
-                subtitle: '체크리스트로 증상 체감을 기록',
+                title: 'FaCE Scale 자가기록',
+                subtitle: '환자 자가보고로 일상 영향(눈/구강/사회) 추적',
                 icon: Icons.checklist_rounded,
                 accent: const Color(0xFF0F6AD8),
                 onTap: () {

@@ -38,7 +38,8 @@ class RecordsCoordinator {
     for (final record in selfRecords) {
       final dayKey = _dayKey(record.createdAtMs);
       final current = map.putIfAbsent(dayKey, _TrendAggregate.new);
-      final normalized = (1.0 - (record.totalScore / 18.0)).clamp(0.0, 1.0).toDouble();
+      // FaCE Scale 자가보고: 8 문항 × 0..3 = 24 max. 점수 낮을수록 양호 → 반전.
+      final normalized = (1.0 - (record.totalScore / 24.0)).clamp(0.0, 1.0).toDouble();
       current.selfScores.add(normalized);
     }
 
@@ -196,14 +197,15 @@ class RecordsCoordinator {
     _onChanged();
   }
 
+  // 8 문항 × 0..3 = 24 max (FaCE Scale 자가보고).
   String _severityLabel(int totalScore) {
     if (totalScore <= 4) {
       return '낮음';
     }
-    if (totalScore <= 8) {
+    if (totalScore <= 9) {
       return '경도';
     }
-    if (totalScore <= 12) {
+    if (totalScore <= 16) {
       return '중등도';
     }
     return '고위험';

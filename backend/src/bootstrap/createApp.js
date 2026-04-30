@@ -8,6 +8,8 @@ const { createExerciseRoutes } = require('../interfaces/http/routes/exerciseRout
 const { createProgressRoutes } = require('../interfaces/http/routes/progressRoutes');
 const { createSelfRecordRoutes } = require('../interfaces/http/routes/selfRecordRoutes');
 const { createRecordsRoutes } = require('../interfaces/http/routes/recordsRoutes');
+const { createClinicalRoutes } = require('../interfaces/http/routes/clinicalRoutes');
+const { createTriageRoutes } = require('../interfaces/http/routes/triageRoutes');
 
 function createApp({ controllers, authMiddleware }) {
   const app = express();
@@ -28,6 +30,20 @@ function createApp({ controllers, authMiddleware }) {
   app.use('/progress', authMiddleware, createProgressRoutes({ progressController: controllers.progressController }));
   app.use('/self-record', authMiddleware, createSelfRecordRoutes({ selfRecordController: controllers.selfRecordController }));
   app.use('/records', authMiddleware, createRecordsRoutes({ recordsController: controllers.recordsController }));
+  app.use(
+    '/clinical',
+    createClinicalRoutes({
+      clinicalController: controllers.clinicalController,
+      authMiddleware,
+    }),
+  );
+  app.use(
+    '/triage',
+    createTriageRoutes({
+      triageController: controllers.triageController,
+      authMiddleware,
+    }),
+  );
 
   app.use((err, _req, res, _next) => {
     if (err instanceof AppError) {

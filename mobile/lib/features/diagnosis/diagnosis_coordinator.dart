@@ -7,6 +7,7 @@ import '../../api/backend_client.dart';
 import '../../camera/camera_probe_service.dart';
 import '../../camera/camera_stream_service.dart';
 import '../../core/models/vision_models.dart';
+import '../../data/clinical/clinical_protocol.dart';
 import '../../vision/inference/vision_pipeline.dart';
 
 class DiagnosisCoordinator {
@@ -46,7 +47,8 @@ class DiagnosisCoordinator {
   String diagnosisStatus = '진단 대기';
   String cameraStatusMessage = '카메라 준비 전';
   String diagnosisStageTitle = '대기';
-  String diagnosisStageInstruction = '진단 시작을 누르면 안내에 따라 부위별 측정을 진행합니다.';
+  String diagnosisStageInstruction =
+      '진단 시작을 누르면 Sunnybrook 표준 표정을 순서대로 측정합니다.';
   int diagnosisStageSecondsRemaining = 0;
   double diagnosisProgress = 0.0;
   Set<String> activeTrackingKeys = const <String>{};
@@ -67,7 +69,8 @@ class DiagnosisCoordinator {
   int stageIntroCountdown = 0;
 
   final List<PipelineOutput> _sessionOutputs = <PipelineOutput>[];
-  final Map<String, List<PipelineOutput>> _stageOutputs = <String, List<PipelineOutput>>{};
+  final Map<String, List<PipelineOutput>> _stageOutputs =
+      <String, List<PipelineOutput>>{};
   PipelineOutput? latestOutput;
 
   Future<void> prepareDiagnosis() async {
@@ -140,8 +143,8 @@ class DiagnosisCoordinator {
     _stageOutputs
       ..clear()
       ..addEntries(
-        _guidedStages
-            .where((stage) => stage.id != 'prepare')
+        sunnybrookProtocol
+            .where((stage) => stage.isMeasured)
             .map((stage) => MapEntry(stage.id, <PipelineOutput>[])),
       );
     _currentStageIndex = 0;
@@ -150,7 +153,7 @@ class DiagnosisCoordinator {
     _applyCurrentStage(forceNotify: false);
 
     if (_tokenProvider() != null) {
-      _remoteSessionId = await _backendClient.startSession(deviceId: 'industry-mobile-ui');
+      _remoteSessionId = await _backendClient.startSession(deviceId: 'sfgs-mobile');
     }
 
     _onChanged();
@@ -188,24 +191,28 @@ class DiagnosisCoordinator {
     _frameBusy = false;
     _completing = false;
     diagnosisRunning = false;
-    diagnosisStatus = _currentStageIndex >= _guidedStages.length ? '진단 완료' : '진단 종료';
+    diagnosisStatus =
+        _currentStageIndex >= sunnybrookProtocol.length ? '진단 완료' : '진단 종료';
     diagnosisStageTitle = diagnosisStatus;
-    diagnosisStageInstruction = '진단 결과가 저장되었습니다.';
+    diagnosisStageInstruction = '진단 결과를 분석합니다.';
     diagnosisStageSecondsRemaining = 0;
-    diagnosisProgress = _currentStageIndex >= _guidedStages.length ? 1.0 : diagnosisProgress;
+    diagnosisProgress =
+        _currentStageIndex >= sunnybrookProtocol.length ? 1.0 : diagnosisProgress;
     stageIntroCountdown = 0;
     activeTrackingKeys = const <String>{};
     _remoteSessionId = null;
 
     if (_sessionOutputs.isNotEmpty) {
       final completed = List<PipelineOutput>.from(_sessionOutputs);
-      final completedStages = _guidedStages
-          .where((stage) => stage.id != 'prepare')
+      final completedStages = sunnybrookProtocol
+          .where((stage) => stage.isMeasured)
           .map(
             (stage) => DiagnosisStageCapture(
               id: stage.id,
               label: stage.title,
-              outputs: List<PipelineOutput>.from(_stageOutputs[stage.id] ?? const <PipelineOutput>[]),
+              outputs: List<PipelineOutput>.from(
+                _stageOutputs[stage.id] ?? const <PipelineOutput>[],
+              ),
             ),
           )
           .toList(growable: false);
@@ -269,18 +276,19 @@ class DiagnosisCoordinator {
       return;
     }
 
-    diagnosisStatus = diagnosisRunning ? '$diagnosisStageTitle 측정 중' : '실시간 분석 중';
+    diagnosisStatus =
+        diagnosisRunning ? '$diagnosisStageTitle 측정 중' : '실시간 분석 중';
     latestOutput = output;
     if (_isMeasurementStage) {
       _sessionOutputs.add(output);
-      final stageId = _guidedStages[_currentStageIndex].id;
+      final stageId = sunnybrookProtocol[_currentStageIndex].id;
       _stageOutputs.putIfAbsent(stageId, () => <PipelineOutput>[]).add(output);
     }
 
     if (_remoteSessionId != null && _sessionOutputs.length % 12 == 0) {
       await _backendClient.submitResult(<String, dynamic>{
         'session_id': _remoteSessionId,
-        'exercise': output.classification.exercise.apiName,
+        'exercise': sunnybrookProtocol[_currentStageIndex].id,
         'score': output.feedback.correctness,
         'symmetry': output.feedback.symmetry,
         'confidence': output.classification.confidence,
@@ -294,7 +302,12 @@ class DiagnosisCoordinator {
     _onChanged();
   }
 
-  bool get _isMeasurementStage => _currentStageIndex > 0 && _currentStageIndex < _guidedStages.length;
+  bool get _isMeasurementStage {
+    if (_currentStageIndex < 0 || _currentStageIndex >= sunnybrookProtocol.length) {
+      return false;
+    }
+    return sunnybrookProtocol[_currentStageIndex].isMeasured;
+  }
 
   void _advanceStageIfNeeded() {
     if (!diagnosisRunning || _currentStageIndex < 0) {
@@ -302,12 +315,13 @@ class DiagnosisCoordinator {
     }
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final stage = _guidedStages[_currentStageIndex];
+    final stage = sunnybrookProtocol[_currentStageIndex];
     final elapsedMs = nowMs - _stageStartedAtMs;
     final remainingMs = stage.duration.inMilliseconds - elapsedMs;
     final remainingSeconds = remainingMs <= 0 ? 0 : (remainingMs / 1000).ceil();
-    final overallProgress = ((_currentStageIndex * stage.duration.inMilliseconds) + elapsedMs) /
-        _totalGuidedDurationMs;
+    final overallProgress =
+        ((_currentStageIndex * stage.duration.inMilliseconds) + elapsedMs) /
+            _totalProtocolMs;
 
     var changed = false;
     if (diagnosisStageSecondsRemaining != remainingSeconds) {
@@ -329,7 +343,7 @@ class DiagnosisCoordinator {
 
     if (remainingMs <= 0) {
       _currentStageIndex += 1;
-      if (_currentStageIndex >= _guidedStages.length) {
+      if (_currentStageIndex >= sunnybrookProtocol.length) {
         diagnosisProgress = 1.0;
         _completing = true;
         stopDiagnosis();
@@ -347,26 +361,28 @@ class DiagnosisCoordinator {
   }
 
   void _applyCurrentStage({required bool forceNotify}) {
-    if (_currentStageIndex < 0 || _currentStageIndex >= _guidedStages.length) {
+    if (_currentStageIndex < 0 || _currentStageIndex >= sunnybrookProtocol.length) {
       return;
     }
 
-    final stage = _guidedStages[_currentStageIndex];
+    final stage = sunnybrookProtocol[_currentStageIndex];
     diagnosisStageTitle = stage.title;
     diagnosisStageInstruction = stage.instruction;
     diagnosisStageSecondsRemaining = stage.duration.inSeconds;
     stageIntroCountdown = 3;
     activeTrackingKeys = stage.activeKeys;
-    diagnosisStatus = stage.status;
+    diagnosisStatus = '${stage.title} 측정 중';
 
     final stageBaseProgress =
-        (_currentStageIndex * stage.duration.inMilliseconds) / _totalGuidedDurationMs;
+        (_currentStageIndex * stage.duration.inMilliseconds) / _totalProtocolMs;
     diagnosisProgress = stageBaseProgress.clamp(0.0, 1.0).toDouble();
 
     if (forceNotify) {
       _onChanged();
     }
   }
+
+  int get _totalProtocolMs => totalProtocolMs();
 
   Uint8List _concatenatePlanes(CameraImage image) {
     final allBytes = WriteBuffer();
@@ -432,67 +448,4 @@ class DiagnosisCoordinator {
     _mockFrameTimer?.cancel();
     _visionPipeline.dispose();
   }
-}
-
-const List<_GuidedDiagnosisStage> _guidedStages = <_GuidedDiagnosisStage>[
-  _GuidedDiagnosisStage(
-    id: 'prepare',
-    title: '준비',
-    instruction: '정면을 바라보고 얼굴을 가이드 박스 중앙에 맞춰주세요.',
-    status: '준비 자세 확인 중',
-    duration: Duration(seconds: 5),
-    activeKeys: <String>{},
-  ),
-  _GuidedDiagnosisStage(
-    id: 'right_brow',
-    title: '오른쪽 눈썹',
-    instruction: '오른쪽 눈썹을 천천히 들어 올린 상태를 유지해주세요.',
-    status: '오른쪽 눈썹 추적 중',
-    duration: Duration(seconds: 5),
-    activeKeys: <String>{'right_brow'},
-  ),
-  _GuidedDiagnosisStage(
-    id: 'left_brow',
-    title: '왼쪽 눈썹',
-    instruction: '왼쪽 눈썹을 천천히 들어 올린 상태를 유지해주세요.',
-    status: '왼쪽 눈썹 추적 중',
-    duration: Duration(seconds: 5),
-    activeKeys: <String>{'left_brow'},
-  ),
-  _GuidedDiagnosisStage(
-    id: 'right_mouth',
-    title: '오른쪽 입꼬리',
-    instruction: '오른쪽 입꼬리를 바깥쪽 위로 당겨 유지해주세요.',
-    status: '오른쪽 입꼬리 추적 중',
-    duration: Duration(seconds: 5),
-    activeKeys: <String>{'right_mouth'},
-  ),
-  _GuidedDiagnosisStage(
-    id: 'left_mouth',
-    title: '왼쪽 입꼬리',
-    instruction: '왼쪽 입꼬리를 바깥쪽 위로 당겨 유지해주세요.',
-    status: '왼쪽 입꼬리 추적 중',
-    duration: Duration(seconds: 5),
-    activeKeys: <String>{'left_mouth'},
-  ),
-];
-
-const int _totalGuidedDurationMs = 25000;
-
-class _GuidedDiagnosisStage {
-  const _GuidedDiagnosisStage({
-    required this.id,
-    required this.title,
-    required this.instruction,
-    required this.status,
-    required this.duration,
-    required this.activeKeys,
-  });
-
-  final String id;
-  final String title;
-  final String instruction;
-  final String status;
-  final Duration duration;
-  final Set<String> activeKeys;
 }

@@ -1,36 +1,72 @@
 import 'dart:typed_data';
 
-enum ExerciseType { neutral, smile, eyeClose, eyebrowRaise, cheekPuff }
+// Sunnybrook 프로토콜에 맞춰 정의한 표정 종류.
+// `neutral` 은 휴지기/미감지 상태에 대응.
+enum ExerciseType {
+  neutral,
+  foreheadWrinkle,
+  gentleEyeClosure,
+  openMouthSmile,
+  snarl,
+  lipPucker,
+}
 
 extension ExerciseTypeX on ExerciseType {
   String get apiName {
     switch (this) {
       case ExerciseType.neutral:
-        return 'neutral';
-      case ExerciseType.smile:
-        return 'smile';
-      case ExerciseType.eyeClose:
-        return 'eye_close';
-      case ExerciseType.eyebrowRaise:
-        return 'eyebrow_raise';
-      case ExerciseType.cheekPuff:
-        return 'cheek_puff';
+        return 'resting_baseline';
+      case ExerciseType.foreheadWrinkle:
+        return 'forehead_wrinkle';
+      case ExerciseType.gentleEyeClosure:
+        return 'gentle_eye_closure';
+      case ExerciseType.openMouthSmile:
+        return 'open_mouth_smile';
+      case ExerciseType.snarl:
+        return 'snarl';
+      case ExerciseType.lipPucker:
+        return 'lip_pucker';
     }
   }
 
   String get label {
     switch (this) {
       case ExerciseType.neutral:
-        return 'Neutral';
-      case ExerciseType.smile:
-        return 'Smile';
-      case ExerciseType.eyeClose:
-        return 'Eye Close';
-      case ExerciseType.eyebrowRaise:
-        return 'Eyebrow Raise';
-      case ExerciseType.cheekPuff:
-        return 'Cheek Puff';
+        return '휴지기';
+      case ExerciseType.foreheadWrinkle:
+        return '이마 주름잡기';
+      case ExerciseType.gentleEyeClosure:
+        return '가벼운 눈감기';
+      case ExerciseType.openMouthSmile:
+        return '입벌리고 미소';
+      case ExerciseType.snarl:
+        return '코주름/윗니 보이기';
+      case ExerciseType.lipPucker:
+        return '입술 오므리기';
     }
+  }
+}
+
+ExerciseType exerciseTypeFromApiName(String name) {
+  switch (name) {
+    case 'forehead_wrinkle':
+    case 'eyebrow_raise': // 구버전 호환
+      return ExerciseType.foreheadWrinkle;
+    case 'gentle_eye_closure':
+    case 'eye_close': // 구버전 호환
+      return ExerciseType.gentleEyeClosure;
+    case 'open_mouth_smile':
+    case 'smile': // 구버전 호환
+      return ExerciseType.openMouthSmile;
+    case 'snarl':
+    case 'cheek_puff': // 구버전 호환
+      return ExerciseType.snarl;
+    case 'lip_pucker':
+      return ExerciseType.lipPucker;
+    case 'resting_baseline':
+    case 'neutral':
+    default:
+      return ExerciseType.neutral;
   }
 }
 

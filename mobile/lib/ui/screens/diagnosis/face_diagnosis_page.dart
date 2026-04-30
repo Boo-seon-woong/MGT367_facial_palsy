@@ -19,6 +19,8 @@ class _FaceDiagnosisPageState extends State<FaceDiagnosisPage> {
   bool _cameraLoading = false;
   String? _cameraPreviewError;
   CameraController? _cameraController;
+  bool _wasRunning = false;
+  bool _resultNavigated = false;
 
   @override
   void didChangeDependencies() {
@@ -128,6 +130,22 @@ class _FaceDiagnosisPageState extends State<FaceDiagnosisPage> {
   Widget build(BuildContext context) {
     final state = context.watch<AppController>();
     final output = state.latestOutput;
+
+    // 진단이 끝난 직후 임상 결과 페이지로 자동 이동.
+    if (_wasRunning &&
+        !state.diagnosisRunning &&
+        state.latestClinicalSummary != null &&
+        !_resultNavigated) {
+      _resultNavigated = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.pushNamed(context, '/clinical-result');
+      });
+    }
+    if (state.diagnosisRunning) {
+      _wasRunning = true;
+      _resultNavigated = false;
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('얼굴 진단')),
@@ -485,18 +503,12 @@ class _GuidanceOverlay extends StatelessWidget {
   }
 
   String? _activeLabel(Set<String> keys) {
-    if (keys.contains('right_brow')) {
-      return '오른쪽 눈썹';
-    }
-    if (keys.contains('left_brow')) {
-      return '왼쪽 눈썹';
-    }
-    if (keys.contains('right_mouth')) {
-      return '오른쪽 입꼬리';
-    }
-    if (keys.contains('left_mouth')) {
-      return '왼쪽 입꼬리';
-    }
+    final hasBrow = keys.contains('left_brow') || keys.contains('right_brow');
+    final hasEye = keys.contains('left_eye') || keys.contains('right_eye');
+    final hasMouth = keys.contains('left_mouth') || keys.contains('right_mouth');
+    if (hasBrow) return '이마/눈썹';
+    if (hasEye) return '눈';
+    if (hasMouth) return '입';
     return null;
   }
 }

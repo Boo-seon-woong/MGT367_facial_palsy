@@ -59,6 +59,51 @@ CREATE TABLE IF NOT EXISTS self_assessment_records (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+-- Sunnybrook(SFGS) / House-Brackmann 기반 임상 평가 스냅샷.
+-- 카메라 추출 지표를 표준 척도로 정량화한 1회 평가 결과.
+CREATE TABLE IF NOT EXISTS clinical_assessments (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id TEXT REFERENCES exercise_sessions(id) ON DELETE SET NULL,
+  resting_symmetry_score REAL NOT NULL,        -- Sunnybrook resting (0..20)
+  voluntary_movement_score REAL NOT NULL,       -- Sunnybrook voluntary (20..100)
+  synkinesis_score REAL NOT NULL,               -- Sunnybrook synkinesis (0..15)
+  composite_score REAL NOT NULL,                -- Sunnybrook composite (0..100)
+  hb_grade INTEGER NOT NULL,                    -- House-Brackmann (1..6)
+  forehead_movement_score REAL NOT NULL,        -- 이마(전두근) 운동 정도 0..1
+  forehead_spared INTEGER NOT NULL DEFAULT 0,   -- 이마 보존 여부 (중추성 시사)
+  affected_side TEXT,                           -- 'left' | 'right' | 'bilateral' | 'none'
+  red_flags TEXT NOT NULL DEFAULT '[]',         -- JSON array of red-flag codes
+  recommendation TEXT NOT NULL,                 -- 'er_now' | 'urgent_72h' | 'specialist_referral' | 'routine_specialist' | 'monitor'
+  raw_metrics TEXT,                             -- JSON dump of per-stage metrics
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+-- 환자 자가보고 트리아지(발병 시점 + 동반증상 + 레드플래그).
+CREATE TABLE IF NOT EXISTS triage_intakes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  onset_at TEXT,                                -- 사용자 입력 발병 시각 (ISO)
+  hours_since_onset REAL,                       -- 계산된 경과 시간(시간 단위)
+  within_72h INTEGER NOT NULL DEFAULT 0,
+  bilateral INTEGER NOT NULL DEFAULT 0,
+  recurrent INTEGER NOT NULL DEFAULT 0,
+  vesicular_rash INTEGER NOT NULL DEFAULT 0,    -- Ramsay Hunt 의심
+  hearing_loss INTEGER NOT NULL DEFAULT 0,
+  vertigo INTEGER NOT NULL DEFAULT 0,
+  severe_headache INTEGER NOT NULL DEFAULT 0,
+  arm_weakness INTEGER NOT NULL DEFAULT 0,      -- FAST: Arm
+  speech_difficulty INTEGER NOT NULL DEFAULT 0, -- FAST: Speech
+  vision_change INTEGER NOT NULL DEFAULT 0,
+  progressive_worsening INTEGER NOT NULL DEFAULT 0,
+  no_improvement_3mo INTEGER NOT NULL DEFAULT 0,
+  recommendation TEXT NOT NULL,
+  red_flags TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON exercise_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_results_session_id ON exercise_results(session_id);
@@ -67,3 +112,7 @@ CREATE INDEX IF NOT EXISTS idx_email_codes_user_id ON email_verification_codes(u
 CREATE INDEX IF NOT EXISTS idx_email_codes_expires_at ON email_verification_codes(expires_at);
 CREATE INDEX IF NOT EXISTS idx_self_assessment_user_id ON self_assessment_records(user_id);
 CREATE INDEX IF NOT EXISTS idx_self_assessment_created_at ON self_assessment_records(created_at);
+CREATE INDEX IF NOT EXISTS idx_clinical_user_id ON clinical_assessments(user_id);
+CREATE INDEX IF NOT EXISTS idx_clinical_created_at ON clinical_assessments(created_at);
+CREATE INDEX IF NOT EXISTS idx_triage_user_id ON triage_intakes(user_id);
+CREATE INDEX IF NOT EXISTS idx_triage_created_at ON triage_intakes(created_at);

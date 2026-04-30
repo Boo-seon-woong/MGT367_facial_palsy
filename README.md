@@ -1,115 +1,125 @@
-# New Face (책임분리 재구현)
+# New Face — 안면마비 평가 보조 도구 (프로토타입)
 
-`face` 프로젝트를 기능은 유지하면서 책임 분리를 강화한 구조로 `new_face`에 재구현했습니다.
+본 저장소는 카메라로 촬영된 6단계 안면 표정으로부터 좌우 비대칭/운동량 지표를
+추출하고, 다음의 **임상에서 검증된 평가 척도**로 정량화합니다.
+
+- **Sunnybrook Facial Grading System (SFGS)** — Ross BG, Fradet G, Nedzelski JM (1996)
+- **House-Brackmann Grading (Grade I–VI)** — House JW, Brackmann DE (1985)
+- **FaCE Scale (Facial Clinimetric Evaluation)** — Kahn JB et al. (2001)
+- **AAO-HNS Bell's palsy clinical practice guideline** (2013, 2023 update) — 72시간 골든타임, 레드플래그 권고
+- **FAST(뇌졸중 증상)** — 즉시 응급실 안내
+
+## 임상적 의미가 부여된 부분
+
+| 영역 | 입력 | 산출 |
+| --- | --- | --- |
+| **휴지기 비대칭** | 무표정 5초 측정 시 좌우 안검열/비순구/입꼬리 좌표 차이 | Sunnybrook resting score (0–20) |
+| **수의 운동** | 5표정(이마 주름잡기, 가벼운 눈감기, 입벌리고 미소, 코주름, 입술 오므림) 각 5초, 영향 측 vs 비영향 측 진폭 비율 | Sunnybrook voluntary score (20–100) |
+| **동기 운동(synkinesis)** | 표정 시 비목표 부위 활성화 | Sunnybrook synkinesis score (0–15) |
+| **종합** | composite = voluntary − resting − synkinesis | Sunnybrook composite (0–100), House-Brackmann grade (I–VI) |
+| **이마 보존(forehead sparing)** | 이마 운동 정상 + 하부 안면 약화 + 일측성 | **중추성(뇌졸중) 의심 → 즉시 응급실** |
+| **발병 시점 + 동반 증상** | 사용자 자가보고 (FAST, 양측성, 수포, 청력저하 등) | 응급/긴급/외래/관찰 권고 트리아지 |
+| **자가보고 추적** | FaCE Scale 8개 도메인 | 일상 영향(눈/구강/사회/연합운동) 추적 |
 
 ## 디렉토리
 
-- `backend`: API 서버 (모듈/계층 분리)
-- `mobile`: Flutter 앱 (기능 코디네이터 + 비전 모델 포트 분리)
+- `backend/`: API 서버 (Express + SQLite)
+- `mobile/`: Flutter 앱 (카메라 + Vision + 임상 점수화)
 
-## 핵심 목표
+### 주요 엔드포인트
 
-- 얼굴 인식/분류 모델은 **포트 인터페이스 교체만으로 연결 가능**
-- 백엔드는 도메인 서비스와 인프라(DB/SMTP/JWT) 분리
-- UI 팀, 비전 모델 팀, API 팀이 서로의 내부 구현을 몰라도 병렬 작업 가능
+- `GET  /clinical/protocol` — SFGS 프로토콜, 레드플래그 사전 반환
+- `POST /clinical/assessment` *(인증)* — 진단 결과 → Sunnybrook 종합점수 + HB 등급 + 권고
+- `GET  /clinical/assessment/latest` *(인증)* — 최근 임상 평가
+- `GET  /clinical/assessment` *(인증)* — 임상 평가 이력
+- `POST /triage/preview` — 인증 없이 트리아지 평가만 미리보기 (응급 안내용)
+- `POST /triage/intake` *(인증)* — 트리아지 결과 저장
+- `GET  /triage/intake` *(인증)* — 트리아지 이력
+
+### 모바일 화면 흐름
+
+1. **메인 메뉴** — 트리아지/진단/자가기록/이력 진입점
+2. **초기 트리아지** — 발병 시점 + FAST/레드플래그 자가보고 → 응급도 안내
+3. **SFGS 얼굴 진단** — 휴지기 + 5표정 자동 측정(각 5초)
+4. **임상 결과** — Sunnybrook 종합 점수, HB 등급, 이마 보존 여부, 표정별 점수, 권고 액션
+5. **FaCE Scale 자가기록** — 환자 자가보고로 일상 영향 추적
+6. **이력** — 진단/자가기록 통합 추이
+
+## 기술적 한계
+
+- 본 도구는 카메라 1대로 측정한 자동 추정치입니다.
+- 자동 채점 임계값은 공개된 자동 SFGS 연구(Heinrich 2025, Banks 2015 등)의 지표를 참조하여 휴리스틱으로 매핑되었습니다.
+- 카메라 품질, 조명, 두부 자세, 화장/수염, 안경 등의 영향으로 자동 측정값은 변동될 수 있습니다.
+- 양측성 마비, 다른 뇌신경 침범, 종양/외상 등은 본 도구가 식별하지 못합니다.
 
 ## 실행
 
 ### Backend
 
 ```bash
-cd /root/2026/new_face/backend
+cd backend
 cp .env.example .env
 npm install
 npm run db:setup:local
-npm run migrate
+npm run migrate    # clinical_assessments / triage_intakes 테이블 자동 생성
 npm start
 ```
 
 ### Mobile
 
 ```bash
-cd /root/2026/new_face/mobile
+cd mobile
 flutter pub get
 flutter run -d android
 ```
 
-## 서버 배포
+`.env`에서 운영 시 변경 필요 항목: `HOST`, `PORT`, `JWT_SECRET`, `SMTP_*`.
 
-배포 서버 IP는 `103.125.219.36` 기준으로 맞춰 두었습니다.
+## 서버리스/배포
 
-백엔드는 `new_face/backend` 디렉터리만 서버로 복사해도 소스는 충분합니다. 다만 그대로 "복사만" 해서 바로 실행되는 것은 아니고, 서버에서 아래 작업은 반드시 한 번 해야 합니다.
-
-```bash
-cd ~/new_face/backend
-cp .env.example .env
-npm install
-npm run db:setup:local
-npm run migrate
-npm start
-```
-
-`.env`에서 최소한 아래 값은 운영값으로 바꿔야 합니다.
-
-- `HOST=0.0.0.0`
-- `PORT=3000`
-- `JWT_SECRET=<긴 랜덤 문자열>`
-- `SMTP_*` 실제 메일 발송 계정 정보
-
-서버 실행 뒤 확인:
+서버리스 배포는 기존 가이드와 동일합니다.
 
 ```bash
-curl http://103.125.219.36:3000/health
+cd backend
+npm run build           # serverless handler
+SERVER_MODE=on npm run build  # 일반 Node 서버 산출물
 ```
 
-앱은 안드로이드에서 기본적으로 `http://103.125.219.36:3000`를 보도록 변경했습니다. 다른 서버로 붙여야 하면 빌드 시 `--dart-define=API_BASE_URL=http://<server-ip>:3000`로 덮어쓸 수 있습니다.
+SQLite 파일 저장은 영속 디스크가 보장되는 환경에서만 사용합니다.
 
-모바일 앱도 기본값은 `SERVER_MODE=off`입니다. 이 상태로 빌드하면 로그인/회원가입 없이 로컬 모드로 바로 진입하며, 원격 동기화는 수행하지 않습니다. 로그인 기능이 필요한 APK는 아래처럼 서버 모드를 켜서 빌드합니다.
+## 참고 문헌
 
-```bash
-flutter build apk --release --dart-define=SERVER_MODE=on
-```
-
-## 서버리스 빌드
-
-백엔드는 같은 Express 앱을 서버리스 핸들러 또는 기존 서버 실행형으로 빌드할 수 있습니다. 기본값은 `server mode off`이며, 이때 `dist/index.js`는 `handler`를 export하고 포트를 열지 않습니다.
-
-```bash
-cd /root/2026/new_face/backend
-npm run build
-```
-
-기존처럼 `app.listen()`을 포함한 서버 실행형 산출물이 필요하면 빌드 시 옵션을 켭니다.
-
-```bash
-npm run build -- --server-mode=on
-# 또는
-SERVER_MODE=on npm run build
-```
-
-산출물은 `backend/dist`에 생성됩니다.
-
-- `server mode off` 기본값: 서버리스 배포용, `require('./dist').handler`
-- `server mode on`: 일반 Node 서버 배포용, `node dist/index.js`
-
-현재 DB 구현은 SQLite 파일 기반이므로 서버리스 운영 환경에서는 영속 디스크가 보장되는 런타임이 아니라면 외부 DB로 교체해야 합니다.
+- Ross BG, Fradet G, Nedzelski JM. *Development of a sensitive clinical facial grading system.* Otolaryngol Head Neck Surg. 1996.
+- House JW, Brackmann DE. *Facial nerve grading system.* Otolaryngol Head Neck Surg. 1985.
+- Banks CA, Bhama PK, Park J, Hadlock CR, Hadlock TA. *Clinician-Graded Electronic Facial Paralysis Assessment: The eFACE.* Plast Reconstr Surg. 2015.
+- Kahn JB, Gliklich RE, Boyev KP, Stewart MG, Metson RB, McKenna MJ. *The Facial Clinimetric Evaluation Scale: a patient-graded instrument for facial paralysis.* Laryngoscope. 2001.
+- Baugh RF et al. *Clinical practice guideline: Bell's palsy.* AAO-HNS. 2013 (개정 진행).
+- Heinrich A et al. *Deep learning-based automatic facial symmetry scoring in peripheral facial palsy.* Sci Rep. 2025.
+- Guarin DL et al. *Toward an Automatic System for Computer-Aided Assessment in Facial Palsy (Emotrics).* 2019.
 
 ## 분업 가이드
 
 - 모델/비전팀: `mobile/lib/vision/contracts`, `mobile/lib/vision/*`
+- 임상 점수팀: `mobile/lib/features/clinical/*`, `backend/src/modules/clinical/*`, `backend/src/modules/triage/*`, `backend/src/infrastructure/catalog/clinicalCatalog.js`
 - 앱플로우/UI팀: `mobile/lib/features/*`, `mobile/lib/state/app_controller.dart`, `mobile/lib/ui/*`
 - 백엔드 도메인팀: `backend/src/modules/*`
 - 백엔드 인프라팀: `backend/src/infrastructure/*`
 - API 인터페이스팀: `backend/src/interfaces/http/*`
 
-
 실행 검증
-  1. 백엔드 npm run migrate && npm run dev
-  2. 모바일 flutter pub get && flutter run
+1. 백엔드: `npm run migrate && npm run dev`
+2. 모바일: `flutter pub get && flutter run`
 
+# APK build
 
-# apk build
-  cd /root/2026/new_face/mobile
-  flutter clean
-  flutter pub get
-  flutter build apk --release
+```bash
+cd mobile
+flutter clean
+flutter pub get
+flutter build apk --release
+```
+
+서버 모드(원격 동기화 포함):
+```bash
+flutter build apk --release --dart-define=SERVER_MODE=on
+```

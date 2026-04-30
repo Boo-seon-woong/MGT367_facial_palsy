@@ -139,7 +139,7 @@ class DiagnosisRecord {
     return DiagnosisRecord(
       id: json['id']?.toString() ?? '',
       createdAtMs: _asInt(json['created_at_ms']),
-      exercise: _exerciseFromName(json['exercise']?.toString() ?? 'neutral'),
+      exercise: exerciseTypeFromApiName(json['exercise']?.toString() ?? 'neutral'),
       avgScore: _asDouble(json['avg_score']),
       avgSymmetry: _asDouble(json['avg_symmetry']),
       sampleCount: _asInt(json['sample_count']),
@@ -199,21 +199,6 @@ class TrendPoint {
   final String dateKey;
   final double diagnosisScore;
   final double selfCareScore;
-}
-
-ExerciseType _exerciseFromName(String value) {
-  switch (value) {
-    case 'smile':
-      return ExerciseType.smile;
-    case 'eye_close':
-      return ExerciseType.eyeClose;
-    case 'eyebrow_raise':
-      return ExerciseType.eyebrowRaise;
-    case 'cheek_puff':
-      return ExerciseType.cheekPuff;
-    default:
-      return ExerciseType.neutral;
-  }
 }
 
 String encodeJsonList(List<Map<String, dynamic>> items) => jsonEncode(items);

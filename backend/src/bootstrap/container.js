@@ -7,12 +7,15 @@ const { createSessionRepository } = require('../infrastructure/repositories/sess
 const { createSelfRecordRepository } = require('../infrastructure/repositories/selfRecordRepository');
 const { createRecordsRepository } = require('../infrastructure/repositories/recordsRepository');
 const { createProgressRepository } = require('../infrastructure/repositories/progressRepository');
+const { createClinicalAssessmentRepository } = require('../infrastructure/repositories/clinicalAssessmentRepository');
+const { createTriageRepository } = require('../infrastructure/repositories/triageRepository');
 const { createPasswordHasher } = require('../infrastructure/security/passwordHasher');
 const { createTokenProvider } = require('../infrastructure/security/tokenProvider');
 const { createVerificationCodeFactory } = require('../infrastructure/security/verificationCodeFactory');
 const { createVerificationNotifier } = require('../infrastructure/notification/verificationNotifier');
 const { createExerciseCatalog } = require('../infrastructure/catalog/exerciseCatalog');
 const { createChecklistCatalog } = require('../infrastructure/catalog/checklistCatalog');
+const { createClinicalCatalog } = require('../infrastructure/catalog/clinicalCatalog');
 
 const { createAuthService } = require('../modules/auth/authService');
 const { createSessionService } = require('../modules/session/sessionService');
@@ -20,6 +23,8 @@ const { createExerciseService } = require('../modules/exercise/exerciseService')
 const { createProgressService } = require('../modules/progress/progressService');
 const { createSelfRecordService } = require('../modules/selfRecord/selfRecordService');
 const { createRecordsService } = require('../modules/records/recordsService');
+const { createClinicalScoringService } = require('../modules/clinical/clinicalScoringService');
+const { createTriageService } = require('../modules/triage/triageService');
 
 const { createAuthController } = require('../interfaces/http/controllers/authController');
 const { createSessionController } = require('../interfaces/http/controllers/sessionController');
@@ -27,6 +32,8 @@ const { createExerciseController } = require('../interfaces/http/controllers/exe
 const { createProgressController } = require('../interfaces/http/controllers/progressController');
 const { createSelfRecordController } = require('../interfaces/http/controllers/selfRecordController');
 const { createRecordsController } = require('../interfaces/http/controllers/recordsController');
+const { createClinicalController } = require('../interfaces/http/controllers/clinicalController');
+const { createTriageController } = require('../interfaces/http/controllers/triageController');
 
 const { createAuthMiddleware } = require('../interfaces/http/middleware/authMiddleware');
 
@@ -39,6 +46,8 @@ function createContainer() {
   const selfRecordRepository = createSelfRecordRepository({ db });
   const recordsRepository = createRecordsRepository({ db });
   const progressRepository = createProgressRepository({ db });
+  const clinicalAssessmentRepository = createClinicalAssessmentRepository({ db });
+  const triageRepository = createTriageRepository({ db });
 
   const passwordHasher = createPasswordHasher();
   const tokenProvider = createTokenProvider({ secret: env.jwtSecret, expiresIn: env.jwtExpiresIn });
@@ -46,6 +55,7 @@ function createContainer() {
   const verificationNotifier = createVerificationNotifier({ env });
   const exerciseCatalog = createExerciseCatalog();
   const checklistCatalog = createChecklistCatalog();
+  const clinicalCatalog = createClinicalCatalog();
 
   const authService = createAuthService({
     env,
@@ -61,6 +71,11 @@ function createContainer() {
   const progressService = createProgressService({ progressRepository });
   const selfRecordService = createSelfRecordService({ checklistCatalog, selfRecordRepository });
   const recordsService = createRecordsService({ recordsRepository });
+  const clinicalScoringService = createClinicalScoringService({
+    clinicalCatalog,
+    clinicalAssessmentRepository,
+  });
+  const triageService = createTriageService({ clinicalCatalog, triageRepository });
 
   const authController = createAuthController({ authService });
   const sessionController = createSessionController({ sessionService });
@@ -68,6 +83,8 @@ function createContainer() {
   const progressController = createProgressController({ progressService });
   const selfRecordController = createSelfRecordController({ selfRecordService });
   const recordsController = createRecordsController({ recordsService });
+  const clinicalController = createClinicalController({ clinicalScoringService, clinicalCatalog });
+  const triageController = createTriageController({ triageService });
 
   const authMiddleware = createAuthMiddleware({ tokenProvider });
 
@@ -82,6 +99,8 @@ function createContainer() {
       progressController,
       selfRecordController,
       recordsController,
+      clinicalController,
+      triageController,
     },
   };
 }

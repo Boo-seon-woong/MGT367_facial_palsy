@@ -40,7 +40,8 @@ function createRecordsService({ recordsRepository }) {
       if (!trendMap.has(key)) {
         trendMap.set(key, { diagnosis: [], self: [] });
       }
-      const normalized = Math.max(0, Math.min(1, 1 - Number(record.total_score) / 18));
+      // 8 항목 × 0..3 = 24 max (FaCE Scale 자가보고). 점수가 낮을수록 양호하므로 반전.
+      const normalized = Math.max(0, Math.min(1, 1 - Number(record.total_score) / 24));
       trendMap.get(key).self.push(normalized);
     }
 

@@ -40,24 +40,26 @@ class FeedbackEngine {
     double correctness,
   ) {
     if (symmetry < 0.45) {
-      return 'Right facial activation insufficient. Increase right-side effort.';
+      return '좌우 대칭이 떨어집니다. 약한 쪽에 의식적으로 힘을 더 주어 보세요.';
     }
 
     if (correctness < 0.55) {
-      return 'Movement detected but unclear. Slow down and hold for 1 second.';
+      return '동작이 명확하지 않습니다. 천천히 1초 이상 유지해 주세요.';
     }
 
     switch (exercise) {
-      case ExerciseType.smile:
-        return 'Good smile posture. Keep both corners lifted evenly.';
-      case ExerciseType.eyeClose:
-        return 'Eye close is stable. Try full closure for a longer hold.';
-      case ExerciseType.eyebrowRaise:
-        return 'Eyebrow raise looks good. Avoid forehead overcompensation.';
-      case ExerciseType.cheekPuff:
-        return 'Cheek puff is strong. Maintain pressure symmetrically.';
+      case ExerciseType.openMouthSmile:
+        return '미소 자세 양호. 좌우 입꼬리를 균등하게 들어주세요.';
+      case ExerciseType.gentleEyeClosure:
+        return '눈감기 안정적. 부드럽게 완전히 감아 1-2초 유지해 주세요.';
+      case ExerciseType.foreheadWrinkle:
+        return '이마 주름 양호. 이마(전두근) 운동 정도가 임상적으로 기록됩니다.';
+      case ExerciseType.snarl:
+        return '코주름 동작 양호. 비순구 깊이 변화가 측정됩니다.';
+      case ExerciseType.lipPucker:
+        return '입술 오므림 양호. 입술 중심을 모아 앞으로 내밀어 주세요.';
       case ExerciseType.neutral:
-        return 'Neutral state. Start the next guided movement.';
+        return '휴지기 측정 중. 표정 없이 편안한 상태를 유지하세요.';
     }
   }
 }
