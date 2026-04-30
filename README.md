@@ -23,27 +23,106 @@
 
 ## 디렉토리
 
-- `backend/`: API 서버 (Express + SQLite)
-- `mobile/`: Flutter 앱 (카메라 + Vision + 임상 점수화)
+```
+backend/                       Express + SQLite (better-sqlite3) API 서버
+  src/
+    bootstrap/                 createApp / DI 컨테이너
+    config/                    환경 변수 로딩
+    infrastructure/
+      catalog/                 임상/체크리스트/운동 카탈로그
+      db/                      schema.sql, migrate.js, sqliteClient
+      notification/            이메일 인증 발송 어댑터
+      repositories/            도메인별 SQLite 리포지터리
+      security/                패스워드 해셔, JWT, 인증 코드 팩토리
+    interfaces/http/
+      controllers/             각 라우터의 컨트롤러
+      middleware/authMiddleware.js
+      routes/                  라우터 정의 (auth/clinical/triage/...)
+    modules/                   도메인 서비스 (auth/clinical/triage/session/
+                               records/selfRecord/exercise/progress)
+    shared/                    asyncHandler, 에러, 유틸
+    server.js / serverless.js  진입점
+    runtime.js                 빌드 산출물용 런타임 부트스트랩
+  scripts/                     build.js, setup-local-db.sh
+  data/                        로컬 SQLite DB 파일 (개발용)
 
-### 주요 엔드포인트
+mobile/                        Flutter 앱
+  lib/
+    api/backend_client.dart    백엔드 HTTP 클라이언트
+    camera/                    카메라 프로브/스트림 서비스
+    core/
+      config/app_config.dart   서버 모드 / 엔드포인트 등 빌드타임 설정
+      models/                  앱·임상·비전 데이터 모델
+      theme/app_theme.dart
+    data/
+      checklist/               FaCE 자가보고 문항
+      clinical/                SFGS 프로토콜 정의
+      local/local_store.dart   로컬 캐시 (shared_preferences)
+    features/                  화면 코디네이터(피처 단위 상태/플로우)
+      auth/  clinical/  diagnosis/  records/
+    state/                     app_controller, auth_stage
+    ui/
+      screens/                 auth, main, triage, diagnosis, clinical,
+                               self_record, history
+      widgets/                 카메라 오버레이, 추이 차트
+    vision/
+      contracts/vision_ports.dart   인터페이스(포트)
+      face_detection/          BlazeFace TFLite 검출기
+      landmark/                FaceMesh TFLite 랜드마크
+      classifier/              movement_classifier TFLite
+      features/                좌우 대칭/운동 지표 추출
+      inference/               파이프라인 + 피드백 엔진
+    main.dart  app.dart        앱 진입점
+  assets/models/               blazeface / facemesh / movement_classifier
+                               (.tflite)
+```
 
-- `GET  /clinical/protocol` — SFGS 프로토콜, 레드플래그 사전 반환
-- `POST /clinical/assessment` *(인증)* — 진단 결과 → Sunnybrook 종합점수 + HB 등급 + 권고
-- `GET  /clinical/assessment/latest` *(인증)* — 최근 임상 평가
-- `GET  /clinical/assessment` *(인증)* — 임상 평가 이력
-- `POST /triage/preview` — 인증 없이 트리아지 평가만 미리보기 (응급 안내용)
-- `POST /triage/intake` *(인증)* — 트리아지 결과 저장
-- `GET  /triage/intake` *(인증)* — 트리아지 이력
+`backend/src/legacy/`, `mobile/lib/legacy/`는 이전 구현 보존용이며, 신규 작업은
+위 모듈/피처에서 수행합니다.
+
+### HTTP 엔드포인트
+
+| 라우트 | 인증 | 설명 |
+| --- | --- | --- |
+| `POST /auth/register` | - | 이메일/비밀번호 가입 + 인증 코드 발송 |
+| `POST /auth/login` | - | 로그인 → JWT |
+| `POST /auth/verify-email` | - | 이메일 인증 코드 확인 |
+| `POST /auth/resend-verification` | - | 인증 코드 재발송 |
+| `GET  /auth/me` | ✅ | 현재 사용자 |
+| `GET  /clinical/protocol` | - | SFGS 프로토콜·레드플래그 사전 |
+| `POST /clinical/assessment` | ✅ | 진단 결과 저장 → Sunnybrook 종합점수 + HB 등급 + 권고 |
+| `GET  /clinical/assessment/latest` | ✅ | 최근 임상 평가 |
+| `GET  /clinical/assessment` | ✅ | 임상 평가 이력 |
+| `POST /triage/preview` | - | 비로그인 사용자 자가 트리아지 미리보기 (응급 안내) |
+| `POST /triage/intake` | ✅ | 트리아지 결과 저장 |
+| `GET  /triage/intake` | ✅ | 트리아지 이력 |
+| `POST /session/start` | ✅ | 진단/운동 세션 시작 |
+| `POST /session/result` | ✅ | 세션 결과(표정별 점수/지표) 업로드 |
+| `GET  /records/overview` | ✅ | 진단·자가기록 통합 요약 |
+| `GET  /progress` | ✅ | 추이/진행도 |
+| `GET  /selfRecord/checklist` | - | FaCE 자가보고 문항 |
+| `GET  /selfRecord` | ✅ | 자가기록 이력 |
+| `POST /selfRecord` | ✅ | 자가기록 제출 |
+| `GET  /exercise/list` | - | 운동 카탈로그 |
 
 ### 모바일 화면 흐름
 
-1. **메인 메뉴** — 트리아지/진단/자가기록/이력 진입점
-2. **초기 트리아지** — 발병 시점 + FAST/레드플래그 자가보고 → 응급도 안내
-3. **SFGS 얼굴 진단** — 휴지기 + 5표정 자동 측정(각 5초)
-4. **임상 결과** — Sunnybrook 종합 점수, HB 등급, 이마 보존 여부, 표정별 점수, 권고 액션
-5. **FaCE Scale 자가기록** — 환자 자가보고로 일상 영향 추적
-6. **이력** — 진단/자가기록 통합 추이
+1. **인증** — 이메일/비밀번호 + 이메일 인증 코드 확인
+2. **메인 메뉴** — 트리아지/진단/자가기록/이력 진입점
+3. **초기 트리아지** — 발병 시점 + FAST/레드플래그 자가보고 → 응급도 안내
+4. **카메라 디스커버리 → SFGS 얼굴 진단** — 휴지기 + 5표정 자동 측정(각 5초)
+5. **임상 결과** — Sunnybrook 종합 점수, HB 등급, 이마 보존 여부, 표정별 점수, 권고 액션
+6. **FaCE Scale 자가기록** — 환자 자가보고로 일상 영향 추적
+7. **이력** — 진단/자가기록 통합 추이
+
+### 비전 파이프라인
+
+- **BlazeFace** (`assets/models/blazeface.tflite`) — 얼굴 검출
+- **FaceMesh** (`assets/models/facemesh.tflite`) — 468 랜드마크
+- **movement_classifier** (`assets/models/movement_classifier.tflite`) — 표정/움직임 분류
+- 보조: `google_mlkit_face_detection`
+- 좌우 대칭/운동 지표는 `lib/vision/features/feature_extractor.dart`에서 산출 후
+  `lib/vision/inference/vision_pipeline.dart`가 표정 단계별 결과로 집계합니다.
 
 ## 기술적 한계
 
@@ -60,10 +139,15 @@
 cd backend
 cp .env.example .env
 npm install
-npm run db:setup:local
-npm run migrate    # clinical_assessments / triage_intakes 테이블 자동 생성
-npm start
+npm run db:setup:local    # 로컬 SQLite 디렉토리/권한 준비
+npm run migrate           # schema.sql 적용 (users / clinical_assessments /
+                          # triage_intakes / sessions / records 등 자동 생성)
+npm start                 # 또는 npm run dev (--watch)
+npm run check             # server.js / serverless.js 구문 점검
 ```
+
+`.env`에서 운영 시 변경 필요 항목: `HOST`, `PORT`, `JWT_SECRET`,
+`JWT_EXPIRES_IN`, `VERIFICATION_CODE_EXPIRES_MIN`, `SMTP_*`, `DATABASE_PATH`.
 
 ### Mobile
 
@@ -73,19 +157,48 @@ flutter pub get
 flutter run -d android
 ```
 
-`.env`에서 운영 시 변경 필요 항목: `HOST`, `PORT`, `JWT_SECRET`, `SMTP_*`.
+서버 모드(원격 동기화 사용)로 실행:
+
+```bash
+flutter run --dart-define=SERVER_MODE=on
+```
 
 ## 서버리스/배포
 
-서버리스 배포는 기존 가이드와 동일합니다.
-
 ```bash
 cd backend
-npm run build           # serverless handler
-SERVER_MODE=on npm run build  # 일반 Node 서버 산출물
+npm run build              # 기본: 환경에 맞춰 산출물 생성
+npm run build:serverless   # serverless-http 핸들러
+npm run build:server       # 일반 Node 서버 산출물
+npm run start:dist         # dist/index.js 실행
 ```
 
-SQLite 파일 저장은 영속 디스크가 보장되는 환경에서만 사용합니다.
+SQLite 파일 저장은 영속 디스크가 보장되는 환경에서만 사용합니다. 서버리스
+환경에서는 외부 DB로 교체가 필요합니다.
+
+### APK 빌드
+
+```bash
+cd mobile
+flutter clean
+flutter pub get
+flutter build apk --release
+flutter build apk --release --dart-define=SERVER_MODE=on   # 원격 동기화 포함
+```
+
+## 분업 가이드
+
+- **모델/비전팀**: `mobile/lib/vision/contracts`, `mobile/lib/vision/{face_detection,landmark,classifier,features,inference}`, `mobile/assets/models/*.tflite`
+- **임상 점수팀**: `mobile/lib/features/clinical/*`, `mobile/lib/data/clinical/clinical_protocol.dart`, `backend/src/modules/{clinical,triage}/*`, `backend/src/infrastructure/catalog/clinicalCatalog.js`
+- **앱 플로우/UI팀**: `mobile/lib/features/*`, `mobile/lib/state/*`, `mobile/lib/ui/{screens,widgets}/*`, `mobile/lib/app.dart`
+- **백엔드 도메인팀**: `backend/src/modules/*` (auth/clinical/triage/session/records/selfRecord/exercise/progress)
+- **백엔드 인프라팀**: `backend/src/infrastructure/*` (db, repositories, catalog, security, notification)
+- **API 인터페이스팀**: `backend/src/interfaces/http/{routes,controllers,middleware}/*`, `backend/src/bootstrap/*`
+
+실행 검증
+
+1. 백엔드: `npm run migrate && npm run dev`
+2. 모바일: `flutter pub get && flutter run`
 
 ## 참고 문헌
 
@@ -96,30 +209,3 @@ SQLite 파일 저장은 영속 디스크가 보장되는 환경에서만 사용�
 - Baugh RF et al. *Clinical practice guideline: Bell's palsy.* AAO-HNS. 2013 (개정 진행).
 - Heinrich A et al. *Deep learning-based automatic facial symmetry scoring in peripheral facial palsy.* Sci Rep. 2025.
 - Guarin DL et al. *Toward an Automatic System for Computer-Aided Assessment in Facial Palsy (Emotrics).* 2019.
-
-## 분업 가이드
-
-- 모델/비전팀: `mobile/lib/vision/contracts`, `mobile/lib/vision/*`
-- 임상 점수팀: `mobile/lib/features/clinical/*`, `backend/src/modules/clinical/*`, `backend/src/modules/triage/*`, `backend/src/infrastructure/catalog/clinicalCatalog.js`
-- 앱플로우/UI팀: `mobile/lib/features/*`, `mobile/lib/state/app_controller.dart`, `mobile/lib/ui/*`
-- 백엔드 도메인팀: `backend/src/modules/*`
-- 백엔드 인프라팀: `backend/src/infrastructure/*`
-- API 인터페이스팀: `backend/src/interfaces/http/*`
-
-실행 검증
-1. 백엔드: `npm run migrate && npm run dev`
-2. 모바일: `flutter pub get && flutter run`
-
-# APK build
-
-```bash
-cd mobile
-flutter clean
-flutter pub get
-flutter build apk --release
-```
-
-서버 모드(원격 동기화 포함):
-```bash
-flutter build apk --release --dart-define=SERVER_MODE=on
-```
