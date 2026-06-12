@@ -1,0 +1,10 @@
+pandas
+numpy
+pillow
+scikit-learn
+matplotlib
+seaborn
+tqdm
+datasets
+onnx
+onnxscript

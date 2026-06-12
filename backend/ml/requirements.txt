@@ -1,0 +1,5 @@
+# pth -> ONNX 변환 전용 (백엔드 런타임에는 불필요).
+# CPU 변환이면 충분합니다.
+torch>=2.2
+torchvision>=0.17
+onnx>=1.16

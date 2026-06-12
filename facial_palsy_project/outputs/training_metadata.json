@@ -1,0 +1,16 @@
+{
+  "model": "efficientnet_b0",
+  "image_size": 224,
+  "classes": [
+    "Normal",
+    "Patient"
+  ],
+  "best_val_auc": 0.9910476501305483,
+  "select": "loss",
+  "best_val_metric": 0.8298144328875331,
+  "weight_decay": 0.0001,
+  "label_smoothing": 0.05,
+  "approach": "domain-robust scene compositing",
+  "epochs": 10,
+  "batch_size": 64
+}

@@ -5,7 +5,7 @@ const { asyncHandler } = require('../../../shared/http/asyncHandler');
 function createSelfRecordRoutes({ selfRecordController }) {
   const router = express.Router();
 
-  router.get('/checklist', selfRecordController.getChecklist);
+  router.get('/checklist', asyncHandler(selfRecordController.getChecklist));
   router.get('/', asyncHandler(selfRecordController.listHistory));
   router.post('/', asyncHandler(selfRecordController.submitRecord));
 

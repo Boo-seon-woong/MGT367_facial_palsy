@@ -39,6 +39,7 @@ android {
             isShrinkResources = false
         }
     }
+
 }
 
 flutter {
@@ -46,5 +47,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("org.pytorch:pytorch_android_lite:2.1.0")
     implementation("org.tensorflow:tensorflow-lite-gpu-api:2.11.0")
 }

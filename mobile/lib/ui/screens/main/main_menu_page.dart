@@ -64,6 +64,15 @@ class MainMenuPage extends StatelessWidget {
                   Navigator.pushNamed(context, '/diagnosis');
                 },
               ),
+              _MenuCard(
+                title: 'AI 선별검사',
+                subtitle: '정면 사진 1장으로 안면마비 의심 여부 빠른 보조 선별(EfficientNet-B0)',
+                icon: Icons.auto_awesome_rounded,
+                accent: const Color(0xFF3538CD),
+                onTap: () {
+                  Navigator.pushNamed(context, '/screening');
+                },
+              ),
               if (state.latestClinicalSummary != null)
                 _MenuCard(
                   title: '최근 임상 결과',

@@ -5,6 +5,11 @@ Thumbs.db
 *.swo
 .idea/
 .vscode/
+.metals/
+.codex
+
+# WSL / Windows alternate-data-stream artifacts
+*:Zone.Identifier
 
 # Logs
 *.log
@@ -17,12 +22,24 @@ yarn-error.log*
 .env.*
 !.env.example
 
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
 # Backend
 backend/node_modules/
 backend/data/
+backend/:memory:
 backend/*.sqlite3
 backend/*.sqlite3-shm
 backend/*.sqlite3-wal
+
+# ML model artifacts / conversion env (large binaries; produced locally)
+backend/ml/models/*.onnx
+backend/ml/.venv/
+facial_palsy_project/.venv*/
+*.pth
 
 # Flutter / Dart
 mobile/.dart_tool/
@@ -41,3 +58,13 @@ mobile/**/.last_build_id
 # Generic build outputs
 build/
 dist/
+
+# Raw image datasets (large binaries; not version-controlled)
+archive/
+
+# Domain-robust screening pipeline artifacts (regenerable via automate.py)
+facial_palsy_project/data/
+facial_palsy_project/outputs/*.onnx
+facial_palsy_project/outputs/*.onnx.data
+facial_palsy_project/outputs/*.ptl
+backend/scripts/_smoke/

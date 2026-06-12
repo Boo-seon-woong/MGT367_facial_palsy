@@ -10,8 +10,6 @@ dependencies:
   flutter:
     sdk: flutter
   camera: ^0.11.0+1
-  tflite_flutter: ^0.11.0
-  image: ^4.2.0
   http: ^1.2.2
   provider: ^6.1.2
   shared_preferences: ^2.3.3
@@ -24,7 +22,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/models/blazeface.tflite
-    - assets/models/facemesh.tflite
-    - assets/models/movement_classifier.tflite

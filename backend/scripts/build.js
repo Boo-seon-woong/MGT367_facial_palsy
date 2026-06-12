@@ -3,6 +3,7 @@ const path = require('path');
 
 const rootDir = path.join(__dirname, '..');
 const srcDir = path.join(rootDir, 'src');
+const mlDir = path.join(rootDir, 'ml');
 const distDir = path.join(rootDir, 'dist');
 
 function readServerMode() {
@@ -70,6 +71,7 @@ function writePackageJson({ serverMode }) {
       start: 'node index.js',
     },
     dependencies: packageJson.dependencies,
+    optionalDependencies: packageJson.optionalDependencies,
   };
 
   fs.writeFileSync(
@@ -98,6 +100,9 @@ function build() {
   fs.rmSync(distDir, { recursive: true, force: true });
   fs.mkdirSync(distDir, { recursive: true });
   fs.cpSync(srcDir, path.join(distDir, 'src'), { recursive: true });
+  if (fs.existsSync(mlDir)) {
+    fs.cpSync(mlDir, path.join(distDir, 'ml'), { recursive: true });
+  }
 
   writeIndex({ serverMode });
   writePackageJson({ serverMode });

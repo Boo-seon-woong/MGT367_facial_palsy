@@ -7,6 +7,7 @@ import '../camera/camera_stream_service.dart';
 import '../core/config/app_config.dart';
 import '../core/models/app_models.dart';
 import '../core/models/clinical_models.dart';
+import '../core/models/screening_models.dart';
 import '../core/models/vision_models.dart';
 import '../data/checklist/checklist_questions.dart';
 import '../data/local/local_store.dart';
@@ -15,6 +16,7 @@ import '../features/clinical/clinical_aggregator.dart';
 import '../features/clinical/clinical_coordinator.dart';
 import '../features/diagnosis/diagnosis_coordinator.dart';
 import '../features/records/records_coordinator.dart';
+import '../features/screening/screening_coordinator.dart';
 import '../vision/inference/vision_pipeline.dart';
 import 'auth_stage.dart';
 
@@ -27,7 +29,11 @@ class AppController extends ChangeNotifier {
     VisionPipeline? visionPipeline,
     CameraStreamService? cameraStreamService,
     CameraProbeService? cameraProbeService,
-  })  : _backendClient = backendClient ?? BackendClient(baseUrl: AppConfig.baseUrl),
+  })  : _backendClient = backendClient ??
+            BackendClient(
+              baseUrl: AppConfig.baseUrl,
+              fallbackBaseUrls: AppConfig.fallbackBaseUrls,
+            ),
         _localStore = localStore ?? LocalStore(),
         _visionPipeline = visionPipeline ?? VisionPipeline(),
         _cameraStreamService = cameraStreamService ?? CameraStreamService(),
@@ -51,12 +57,18 @@ class AppController extends ChangeNotifier {
       onChanged: notifyListeners,
     );
 
+    _screeningCoordinator = ScreeningCoordinator(
+      backendClient: _backendClient,
+      onChanged: notifyListeners,
+    );
+
     _diagnosisCoordinator = DiagnosisCoordinator(
       visionPipeline: _visionPipeline,
       cameraStreamService: _cameraStreamService,
       cameraProbeService: _cameraProbeService,
       backendClient: _backendClient,
-      tokenProvider: () => AppConfig.authEnabled ? _authCoordinator.token : null,
+      tokenProvider: () =>
+          AppConfig.authEnabled ? _authCoordinator.token : null,
       onSessionClosed: _handleDiagnosisCompleted,
       onChanged: notifyListeners,
     );
@@ -71,6 +83,7 @@ class AppController extends ChangeNotifier {
   late final AuthCoordinator _authCoordinator;
   late final RecordsCoordinator _recordsCoordinator;
   late final ClinicalCoordinator _clinicalCoordinator;
+  late final ScreeningCoordinator _screeningCoordinator;
   late final DiagnosisCoordinator _diagnosisCoordinator;
 
   AuthStage get authStage => _authCoordinator.authStage;
@@ -85,26 +98,41 @@ class AppController extends ChangeNotifier {
   bool get cameraNeedsSelection => _diagnosisCoordinator.cameraNeedsSelection;
   String get diagnosisStatus => _diagnosisCoordinator.diagnosisStatus;
   String get diagnosisStageTitle => _diagnosisCoordinator.diagnosisStageTitle;
-  String get diagnosisStageInstruction => _diagnosisCoordinator.diagnosisStageInstruction;
-  int get diagnosisStageSecondsRemaining => _diagnosisCoordinator.diagnosisStageSecondsRemaining;
-  int get diagnosisStageIntroCountdown => _diagnosisCoordinator.stageIntroCountdown;
+  String get diagnosisStageInstruction =>
+      _diagnosisCoordinator.diagnosisStageInstruction;
+  int get diagnosisStageSecondsRemaining =>
+      _diagnosisCoordinator.diagnosisStageSecondsRemaining;
+  int get diagnosisStageIntroCountdown =>
+      _diagnosisCoordinator.stageIntroCountdown;
   double get diagnosisProgress => _diagnosisCoordinator.diagnosisProgress;
-  Set<String> get activeTrackingKeys => _diagnosisCoordinator.activeTrackingKeys;
+  Set<String> get activeTrackingKeys =>
+      _diagnosisCoordinator.activeTrackingKeys;
   String get cameraStatusMessage => _diagnosisCoordinator.cameraStatusMessage;
   CameraDescription? get selectedCamera => _diagnosisCoordinator.selectedCamera;
   String? get selectedCameraName => _diagnosisCoordinator.selectedCameraName;
-  List<CameraDescription> get discoveredCameras => _diagnosisCoordinator.discoveredCameras;
+  List<CameraDescription> get discoveredCameras =>
+      _diagnosisCoordinator.discoveredCameras;
   PipelineOutput? get latestOutput => _diagnosisCoordinator.latestOutput;
 
-  List<DiagnosisRecord> get diagnosisRecords => _recordsCoordinator.diagnosisRecords;
+  List<DiagnosisRecord> get diagnosisRecords =>
+      _recordsCoordinator.diagnosisRecords;
   List<SelfAssessmentRecord> get selfRecords => _recordsCoordinator.selfRecords;
   Map<String, int> get checklistAnswers => _recordsCoordinator.checklistAnswers;
   String get selfRecordMessage => _recordsCoordinator.selfRecordMessage;
   List<ChecklistQuestion> get checklist => _recordsCoordinator.checklist;
   List<TrendPoint> get trendPoints => _recordsCoordinator.trendPoints;
+  String get recordsMessage => _recordsCoordinator.recordsMessage;
+  bool get recordsSyncing => _recordsCoordinator.recordsSyncing;
+  int? get recordsLastSyncedAtMs => _recordsCoordinator.recordsLastSyncedAtMs;
 
-  ClinicalSummary? get latestClinicalSummary => _clinicalCoordinator.latestSummary;
-  ClinicalAssessment? get remoteClinicalAssessment => _clinicalCoordinator.remoteAssessment;
+  ClinicalSummary? get latestClinicalSummary =>
+      _clinicalCoordinator.latestSummary;
+  ClinicalAssessment? get remoteClinicalAssessment =>
+      _clinicalCoordinator.remoteAssessment;
+
+  ScreeningStage get screeningStage => _screeningCoordinator.stage;
+  ScreeningResult? get screeningResult => _screeningCoordinator.result;
+  String get screeningMessage => _screeningCoordinator.message;
 
   Future<void> initialize() async {
     await _authCoordinator.initialize();
@@ -156,7 +184,8 @@ class AppController extends ChangeNotifier {
   }
 
   void updateProcessingFrameSize({required int width, required int height}) {
-    _diagnosisCoordinator.updateProcessingFrameSize(width: width, height: height);
+    _diagnosisCoordinator.updateProcessingFrameSize(
+        width: width, height: height);
   }
 
   Future<void> startDiagnosis() {
@@ -189,6 +218,14 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  Future<void> deleteDiagnosisRecord(String id) {
+    return _recordsCoordinator.deleteDiagnosisRecord(id);
+  }
+
+  Future<void> deleteSelfRecord(String id) {
+    return _recordsCoordinator.deleteSelfRecord(id);
+  }
+
   Future<TriageEvaluation?> previewTriage(Map<String, dynamic> payload) {
     return _clinicalCoordinator.previewTriage(payload);
   }
@@ -198,6 +235,18 @@ class AppController extends ChangeNotifier {
       payload,
       canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
     );
+  }
+
+  Future<void> analyzeScreening(Uint8List jpegBytes, {String? notes}) {
+    return _screeningCoordinator.analyzeImage(
+      jpegBytes,
+      canSyncRemote: AppConfig.authEnabled && _authCoordinator.token != null,
+      notes: notes,
+    );
+  }
+
+  void clearScreening() {
+    _screeningCoordinator.clear();
   }
 
   Future<void> _handleDiagnosisCompleted(

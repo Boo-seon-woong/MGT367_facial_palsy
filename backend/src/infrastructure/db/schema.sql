@@ -104,6 +104,22 @@ CREATE TABLE IF NOT EXISTS triage_intakes (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+-- 이진 선별 모델(EfficientNet-B0) 결과 스냅샷.
+-- 정지 영상 1장에 대한 안면마비(Patient) vs 정상(Normal) 보조 선별 결과.
+CREATE TABLE IF NOT EXISTS screening_results (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,                          -- 'patient' | 'normal'
+  prob_patient REAL NOT NULL,                   -- P(Patient) 0..1
+  prob_normal REAL NOT NULL,                    -- P(Normal) 0..1
+  confidence REAL NOT NULL,                      -- 예측 클래스 확률 0..1
+  threshold REAL NOT NULL,                       -- 분류 임계값
+  model_version TEXT NOT NULL,                   -- 모델 식별자
+  is_stub INTEGER NOT NULL DEFAULT 0,            -- 모델 미배포 stub 결과 여부
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON exercise_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_results_session_id ON exercise_results(session_id);
@@ -116,3 +132,5 @@ CREATE INDEX IF NOT EXISTS idx_clinical_user_id ON clinical_assessments(user_id)
 CREATE INDEX IF NOT EXISTS idx_clinical_created_at ON clinical_assessments(created_at);
 CREATE INDEX IF NOT EXISTS idx_triage_user_id ON triage_intakes(user_id);
 CREATE INDEX IF NOT EXISTS idx_triage_created_at ON triage_intakes(created_at);
+CREATE INDEX IF NOT EXISTS idx_screening_user_id ON screening_results(user_id);
+CREATE INDEX IF NOT EXISTS idx_screening_created_at ON screening_results(created_at);

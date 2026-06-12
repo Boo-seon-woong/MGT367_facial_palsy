@@ -23,6 +23,9 @@ class RecordsCoordinator {
   final List<SelfAssessmentRecord> selfRecords = <SelfAssessmentRecord>[];
   final Map<String, int> checklistAnswers = <String, int>{};
   String selfRecordMessage = '';
+  String recordsMessage = '';
+  bool recordsSyncing = false;
+  int? recordsLastSyncedAtMs;
 
   List<ChecklistQuestion> get checklist => _checklist;
 
@@ -39,7 +42,8 @@ class RecordsCoordinator {
       final dayKey = _dayKey(record.createdAtMs);
       final current = map.putIfAbsent(dayKey, _TrendAggregate.new);
       // FaCE Scale 자가보고: 8 문항 × 0..3 = 24 max. 점수 낮을수록 양호 → 반전.
-      final normalized = (1.0 - (record.totalScore / 24.0)).clamp(0.0, 1.0).toDouble();
+      final normalized =
+          (1.0 - (record.totalScore / 24.0)).clamp(0.0, 1.0).toDouble();
       current.selfScores.add(normalized);
     }
 
@@ -57,11 +61,11 @@ class RecordsCoordinator {
   Future<void> initialize() async {
     diagnosisRecords
       ..clear()
-      ..addAll(await _localStore.loadDiagnosisRecords());
+      ..addAll(_sortDiagnosis(await _localStore.loadDiagnosisRecords()));
 
     selfRecords
       ..clear()
-      ..addAll(await _localStore.loadSelfRecords());
+      ..addAll(_sortSelfRecords(await _localStore.loadSelfRecords()));
 
     _onChanged();
   }
@@ -74,29 +78,29 @@ class RecordsCoordinator {
       return;
     }
 
-    final totalScore = outputs.fold<double>(0.0, (sum, item) => sum + item.feedback.correctness);
-    final totalSymmetry = outputs.fold<double>(0.0, (sum, item) => sum + item.feedback.symmetry);
+    final totalScore = outputs.fold<double>(
+        0.0, (sum, item) => sum + item.feedback.correctness);
+    final totalSymmetry =
+        outputs.fold<double>(0.0, (sum, item) => sum + item.feedback.symmetry);
     final latest = outputs.last;
-    final stageScores = stages
-        .where((stage) => stage.outputs.isNotEmpty)
-        .map((stage) {
-          final stageTotalScore = stage.outputs.fold<double>(
-            0.0,
-            (sum, item) => sum + item.feedback.correctness,
-          );
-          final stageTotalSymmetry = stage.outputs.fold<double>(
-            0.0,
-            (sum, item) => sum + item.feedback.symmetry,
-          );
-          return DiagnosisStageScore(
-            id: stage.id,
-            label: stage.label,
-            avgScore: stageTotalScore / stage.outputs.length,
-            avgSymmetry: stageTotalSymmetry / stage.outputs.length,
-            sampleCount: stage.outputs.length,
-          );
-        })
-        .toList(growable: false);
+    final stageScores =
+        stages.where((stage) => stage.outputs.isNotEmpty).map((stage) {
+      final stageTotalScore = stage.outputs.fold<double>(
+        0.0,
+        (sum, item) => sum + item.feedback.correctness,
+      );
+      final stageTotalSymmetry = stage.outputs.fold<double>(
+        0.0,
+        (sum, item) => sum + item.feedback.symmetry,
+      );
+      return DiagnosisStageScore(
+        id: stage.id,
+        label: stage.label,
+        avgScore: stageTotalScore / stage.outputs.length,
+        avgSymmetry: stageTotalSymmetry / stage.outputs.length,
+        sampleCount: stage.outputs.length,
+      );
+    }).toList(growable: false);
 
     final record = DiagnosisRecord(
       id: 'diag-${DateTime.now().millisecondsSinceEpoch}',
@@ -108,7 +112,12 @@ class RecordsCoordinator {
       stageScores: stageScores,
     );
 
-    diagnosisRecords.insert(0, record);
+    final updatedDiagnosisRecords = _sortDiagnosis(
+      <DiagnosisRecord>[record, ...diagnosisRecords],
+    );
+    diagnosisRecords
+      ..clear()
+      ..addAll(updatedDiagnosisRecords);
     await _localStore.saveDiagnosisRecords(diagnosisRecords);
     _onChanged();
   }
@@ -118,14 +127,16 @@ class RecordsCoordinator {
     _onChanged();
   }
 
-  Future<void> submitSelfRecord({required bool canSyncRemote, String? notes}) async {
+  Future<void> submitSelfRecord(
+      {required bool canSyncRemote, String? notes}) async {
     if (checklistAnswers.length < checklist.length) {
       selfRecordMessage = '모든 체크리스트 항목에 응답해주세요.';
       _onChanged();
       return;
     }
 
-    final totalScore = checklistAnswers.values.fold<int>(0, (sum, item) => sum + item);
+    final totalScore =
+        checklistAnswers.values.fold<int>(0, (sum, item) => sum + item);
     final severity = _severityLabel(totalScore);
     final record = SelfAssessmentRecord(
       id: 'self-${DateTime.now().millisecondsSinceEpoch}',
@@ -136,7 +147,12 @@ class RecordsCoordinator {
       notes: notes,
     );
 
-    selfRecords.insert(0, record);
+    final updatedSelfRecords = _sortSelfRecords(
+      <SelfAssessmentRecord>[record, ...selfRecords],
+    );
+    selfRecords
+      ..clear()
+      ..addAll(updatedSelfRecords);
     await _localStore.saveSelfRecords(selfRecords);
 
     if (canSyncRemote) {
@@ -158,42 +174,78 @@ class RecordsCoordinator {
 
   Future<void> syncOverview({required bool canSyncRemote}) async {
     if (!canSyncRemote) {
+      recordsMessage = '서버 동기화는 로그인/서버 모드에서만 사용할 수 있습니다.';
+      _onChanged();
       return;
     }
 
-    final overview = await _backendClient.fetchRecordOverview(days: 30);
-    if (overview == null) {
-      return;
-    }
+    recordsSyncing = true;
+    recordsMessage = '서버 기록을 동기화하는 중입니다.';
+    _onChanged();
 
-    final diagnosis = overview['diagnosis_records'];
-    if (diagnosis is List) {
-      final remoteDiagnosis = diagnosis
-          .whereType<Map>()
-          .map((item) => DiagnosisRecord.fromJson(Map<String, dynamic>.from(item)))
-          .toList(growable: false);
-      if (remoteDiagnosis.isNotEmpty) {
+    try {
+      final overview = await _backendClient.fetchRecordOverview(days: 90);
+      if (overview == null) {
+        recordsMessage = '서버 기록을 불러오지 못했습니다. 로컬 기록을 유지합니다.';
+        return;
+      }
+
+      final diagnosis = overview['diagnosis_records'];
+      if (diagnosis is List) {
+        final remoteDiagnosis = diagnosis
+            .whereType<Map>()
+            .map((item) =>
+                DiagnosisRecord.fromJson(Map<String, dynamic>.from(item)))
+            .toList(growable: false);
+        final mergedDiagnosis = _mergeDiagnosisRecords(
+          List<DiagnosisRecord>.from(diagnosisRecords),
+          remoteDiagnosis,
+        );
         diagnosisRecords
           ..clear()
-          ..addAll(remoteDiagnosis);
+          ..addAll(mergedDiagnosis);
         await _localStore.saveDiagnosisRecords(diagnosisRecords);
       }
-    }
 
-    final self = overview['self_records'];
-    if (self is List) {
-      final remoteSelf = self
-          .whereType<Map>()
-          .map((item) => SelfAssessmentRecord.fromJson(Map<String, dynamic>.from(item)))
-          .toList(growable: false);
-      if (remoteSelf.isNotEmpty) {
+      final self = overview['self_records'];
+      if (self is List) {
+        final remoteSelf = self
+            .whereType<Map>()
+            .map((item) =>
+                SelfAssessmentRecord.fromJson(Map<String, dynamic>.from(item)))
+            .toList(growable: false);
+        final mergedSelf = _mergeSelfRecords(
+          List<SelfAssessmentRecord>.from(selfRecords),
+          remoteSelf,
+        );
         selfRecords
           ..clear()
-          ..addAll(remoteSelf);
+          ..addAll(mergedSelf);
         await _localStore.saveSelfRecords(selfRecords);
       }
-    }
 
+      recordsLastSyncedAtMs = DateTime.now().millisecondsSinceEpoch;
+      recordsMessage =
+          '동기화 완료: 진단 ${diagnosisRecords.length}건, 자가기록 ${selfRecords.length}건';
+    } catch (_) {
+      recordsMessage = '동기화 중 오류가 발생했습니다. 로컬 기록을 유지합니다.';
+    } finally {
+      recordsSyncing = false;
+      _onChanged();
+    }
+  }
+
+  Future<void> deleteDiagnosisRecord(String id) async {
+    diagnosisRecords.removeWhere((record) => record.id == id);
+    await _localStore.saveDiagnosisRecords(diagnosisRecords);
+    recordsMessage = '진단 기록 1건을 로컬에서 삭제했습니다.';
+    _onChanged();
+  }
+
+  Future<void> deleteSelfRecord(String id) async {
+    selfRecords.removeWhere((record) => record.id == id);
+    await _localStore.saveSelfRecords(selfRecords);
+    recordsMessage = '자가기록 1건을 로컬에서 삭제했습니다.';
     _onChanged();
   }
 
@@ -217,6 +269,53 @@ class RecordsCoordinator {
     final day = date.day.toString().padLeft(2, '0');
     return '${date.year}-$month-$day';
   }
+
+  List<DiagnosisRecord> _mergeDiagnosisRecords(
+    List<DiagnosisRecord> local,
+    List<DiagnosisRecord> remote,
+  ) {
+    final byId = <String, DiagnosisRecord>{};
+    for (final record in <DiagnosisRecord>[...local, ...remote]) {
+      final key = record.id.isEmpty
+          ? 'diagnosis-${record.createdAtMs}-${record.sampleCount}'
+          : record.id;
+      final existing = byId[key];
+      if (existing == null || record.createdAtMs >= existing.createdAtMs) {
+        byId[key] = record;
+      }
+    }
+    return _sortDiagnosis(byId.values.toList(growable: false));
+  }
+
+  List<SelfAssessmentRecord> _mergeSelfRecords(
+    List<SelfAssessmentRecord> local,
+    List<SelfAssessmentRecord> remote,
+  ) {
+    final byId = <String, SelfAssessmentRecord>{};
+    for (final record in <SelfAssessmentRecord>[...local, ...remote]) {
+      final key = record.id.isEmpty
+          ? 'self-${record.createdAtMs}-${record.totalScore}'
+          : record.id;
+      final existing = byId[key];
+      if (existing == null || record.createdAtMs >= existing.createdAtMs) {
+        byId[key] = record;
+      }
+    }
+    return _sortSelfRecords(byId.values.toList(growable: false));
+  }
+
+  List<DiagnosisRecord> _sortDiagnosis(List<DiagnosisRecord> records) {
+    final sorted = List<DiagnosisRecord>.from(records)
+      ..sort((left, right) => right.createdAtMs.compareTo(left.createdAtMs));
+    return sorted;
+  }
+
+  List<SelfAssessmentRecord> _sortSelfRecords(
+      List<SelfAssessmentRecord> records) {
+    final sorted = List<SelfAssessmentRecord>.from(records)
+      ..sort((left, right) => right.createdAtMs.compareTo(left.createdAtMs));
+    return sorted;
+  }
 }
 
 class _TrendAggregate {
@@ -227,7 +326,8 @@ class _TrendAggregate {
     if (diagnosisScores.isEmpty) {
       return 0.0;
     }
-    return diagnosisScores.reduce((left, right) => left + right) / diagnosisScores.length;
+    return diagnosisScores.reduce((left, right) => left + right) /
+        diagnosisScores.length;
   }
 
   double get avgSelfScore {

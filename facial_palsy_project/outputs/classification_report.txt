@@ -1,0 +1,13 @@
+[Scene] Accuracy=0.9501 AUC=0.9959 Loss=0.2342
+
+              precision    recall  f1-score   support
+
+      Normal      0.857     0.990     0.919       400
+     Patient      0.996     0.934     0.964      1003
+
+    accuracy                          0.950      1403
+   macro avg      0.926     0.962     0.941      1403
+weighted avg      0.956     0.950     0.951      1403
+
+[Face-only] Normal=0.998 Patient=0.883 Mild=0.573
+[Serving] specificity=1.000 FP_rate=0.000 sensitivity=0.762

@@ -10,6 +10,7 @@ import 'ui/screens/diagnosis/camera_discovery_page.dart';
 import 'ui/screens/diagnosis/face_diagnosis_page.dart';
 import 'ui/screens/history/history_page.dart';
 import 'ui/screens/main/main_menu_page.dart';
+import 'ui/screens/screening/screening_page.dart';
 import 'ui/screens/self_record/self_record_page.dart';
 import 'ui/screens/triage/triage_intake_page.dart';
 
@@ -24,6 +25,7 @@ class FaceRehabApp extends StatelessWidget {
       theme: AppTheme.build(),
       routes: <String, WidgetBuilder>{
         '/diagnosis': (_) => const FaceDiagnosisPage(),
+        '/screening': (_) => const ScreeningPage(),
         '/camera-discovery': (_) => const CameraDiscoveryPage(),
         '/self-record': (_) => const SelfRecordPage(),
         '/history': (_) => const HistoryPage(),
